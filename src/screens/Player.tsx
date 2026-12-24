@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { db, getPrefs, setPrefs, type ActiveRow } from '../db/db';
 import { useLive } from '../db/useLive';
-import { buildSteps, toPlanItems, type PlanItem, type Step } from '../engine/plan';
+import { buildSteps, estimateSec, toPlanItems, type PlanItem, type Step } from '../engine/plan';
 import {
   createSession,
   nextWorkIndex,
@@ -10,17 +10,19 @@ import {
   type Action,
   type SessionState,
 } from '../engine/session';
-import { clock } from '../logic/format';
+import { clock, minutes } from '../logic/format';
 import { cancelScheduled, finishChime, scheduleCountdown, transitionBeep, unlockAudio } from '../player/audio';
 import { buzz } from '../player/haptics';
 import { useWakeLock } from '../player/wakeLock';
 import { go } from '../router';
+import { Empty, Ladder, Mat, Page, rungVars, Sheet } from '../ui/gym';
 import { Icon } from '../ui/icons';
 import { Summary } from './Summary';
 
 /** Loads the workout in progress for this routine, or builds a fresh one. */
 export function Player({ routineId }: { routineId: string }) {
   const [boot, setBoot] = useState<ActiveRow | 'missing' | null>(null);
+  const [about, setAbout] = useState<string>();
 
   useEffect(() => {
     let cancelled = false;
@@ -32,6 +34,7 @@ export function Player({ routineId }: { routineId: string }) {
       } else {
         const routine = await db.routines.get(routineId);
         if (routine) {
+          if (!cancelled) setAbout(routine.description);
           const exs = await db.exercises.bulkGet(routine.items.map((i) => i.exerciseId));
           const map = new Map(exs.filter((e) => e !== undefined).map((e) => [e.id, e]));
           const items = toPlanItems(routine, map);
@@ -48,27 +51,45 @@ export function Player({ routineId }: { routineId: string }) {
   if (boot === null) return <div className="player" />;
   if (boot === 'missing') {
     return (
-      <main className="screen">
-        <h1>Routine not found</h1>
-        <button className="btn" onClick={() => go('/')}>
-          Back to routines
-        </button>
-      </main>
+      <Page title="Routines" foot="none" onBack={() => go('/')}>
+        <Empty title="That one's gone" text="This routine was deleted. Its old workouts are still in your log.">
+          <button className="plank" onClick={() => go('/')}>
+            Back to routines
+          </button>
+        </Empty>
+      </Page>
     );
   }
-  return <Run boot={boot} />;
+  return <Run boot={boot} about={about} />;
 }
 
+type WorkStep = Extract<Step, { type: 'work' }>;
 type SimpleAction = Exclude<Action['type'], 'addTime'>;
 
 function sideName(side?: 'L' | 'R') {
   return side === 'L' ? 'Left' : side === 'R' ? 'Right' : '';
 }
 
-function workLabel(step: Extract<Step, { type: 'work' }>, item: PlanItem) {
-  const side = step.side ? ` · ${sideName(step.side)}` : '';
-  return `Set ${step.set}/${item.sets}${side}`;
+/** Rungs an item takes on the ladder. */
+const rungsOf = (it: PlanItem) => it.sets * (it.perSide ? 2 : 1);
+
+/** The first rung of each item. */
+function rungStarts(items: PlanItem[]): number[] {
+  let n = 0;
+  return items.map((it) => {
+    const at = n;
+    n += rungsOf(it);
+    return at;
+  });
 }
+
+/** Tall enough that no two names on the plan touch. */
+function planHeight(items: PlanItem[]): number {
+  let gap = 0;
+  for (let i = 1; i < items.length; i++) gap = Math.max(gap, 48 / (rungsOf(items[i - 1]) + rungsOf(items[i])));
+  return gap * Math.max(1, items.reduce((n, it) => n + rungsOf(it), 0) - 1) + PLAN_PAD;
+}
+const PLAN_PAD = 80; // room under the first rung and over the last, as in .plan in styles.css
 
 function describe(st: SessionState, items: PlanItem[]): string {
   if (st.status === 'finished') return 'Workout complete.';
@@ -76,7 +97,7 @@ function describe(st: SessionState, items: PlanItem[]): string {
   const step = st.steps[st.index];
   if (!step) return '';
   const nextIdx = nextWorkIndex(st);
-  const next = nextIdx >= 0 ? (st.steps[nextIdx] as Extract<Step, { type: 'work' }>) : null;
+  const next = nextIdx >= 0 ? (st.steps[nextIdx] as WorkStep) : null;
   switch (step.type) {
     case 'lead':
       return `Get ready. First: ${next ? items[next.item].name : ''}.`;
@@ -94,12 +115,14 @@ function describe(st: SessionState, items: PlanItem[]): string {
   }
 }
 
-function Run({ boot }: { boot: ActiveRow }) {
+function Run({ boot, about }: { boot: ActiveRow; about?: string }) {
   const { items } = boot;
   // A restored workout catches up on whatever happened while the page was closed.
   const [st, setSt] = useState(() => reduce(boot.state, { type: 'tick', now: Date.now() }));
   const [now, setNow] = useState(() => Date.now());
-  const [showEnd, setShowEnd] = useState(false);
+  const [sheet, setSheet] = useState<'end' | 'replace' | null>(null);
+  const pausedByEnd = useRef(false);
+  const other = useLive(() => db.active.get('current'), []);
   const [announce, setAnnounce] = useState('');
   const prefs = useLive(() => getPrefs(), []);
   const stRef = useRef(st);
@@ -198,20 +221,24 @@ function Run({ boot }: { boot: ActiveRow }) {
   const step = st.steps[st.index];
   const isRepsWork = step?.type === 'work' && step.kind === 'reps';
 
+  const blocked = other && other.routineId !== boot.routineId ? other : null;
   const primary = useCallback(() => {
     const s = stRef.current;
     const cur = s.steps[s.index];
-    if (s.status === 'ready') send('start');
+    if (s.status === 'ready') {
+      if (blocked) setSheet('replace');
+      else if (s.steps.length > 0) send('start');
+    }
     else if (s.status === 'paused') send('resume');
     else if (cur?.type === 'work' && cur.kind === 'reps') send('done');
     else send('pause');
-  }, [send]);
+  }, [send, blocked]);
 
   // Keyboard on desktop: Space = main button, ← back, → skip, P pause.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (el.closest('button, input, select, textarea, [role="dialog"]')) return;
+      if (el.closest('button, input, select, textarea, dialog')) return;
       if (e.key === ' ' || e.key === 'Enter') primary();
       else if (e.key === 'ArrowRight') send('skip');
       else if (e.key === 'ArrowLeft') send('back');
@@ -226,201 +253,206 @@ function Run({ boot }: { boot: ActiveRow }) {
   if (st.status === 'finished') return <Summary boot={boot} st={st} />;
 
   async function discard() {
-    if (st.status !== 'ready' && !confirm("Discard this workout? It won't be logged.")) return;
     await db.active.delete('current');
     go('/');
   }
 
-  const sound = prefs?.sound ?? true;
-  const muteButton = (
-    <button
-      className="icon-btn"
-      aria-label={sound ? 'Mute sounds' : 'Turn sounds on'}
-      aria-pressed={!sound}
-      onClick={() => void setPrefs({ sound: !sound })}
-    >
-      {sound ? Icon.soundOn : Icon.soundOff}
-    </button>
-  );
+  const rungs = items.reduce((n, it) => n + rungsOf(it), 0);
+  const starts = rungStarts(items);
 
   if (st.status === 'ready' || !step) {
     return (
-      <div className="player" data-phase="ready">
-        <header className="player-top">
-          <button className="icon-btn" aria-label="Back to routines" onClick={() => void discard()}>
-            {Icon.close}
-          </button>
-          <span className="player-progress-text">{items.length} exercises</span>
-          {muteButton}
-        </header>
-        <div className="player-main">
-          <p className="phase-label">Ready</p>
-          <h1 className="ex-name">{boot.routineName}</h1>
-          <ol className="ready-list">
-            {items.map((it, i) => (
-              <li key={i}>
-                {it.name}
-                <span className="meta">
-                  {' '}
-                  {it.sets}×{it.kind === 'reps' ? it.target : `${it.target}s`}
-                  {it.perSide ? ' per side' : ''}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </div>
-        <div className="controls">
-          <button className="btn btn-primary btn-huge" onClick={primary} disabled={st.steps.length === 0}>
+      <>
+        <main className="ready">
+          <div className="ready-top">
+            <button className="ib" aria-label="Back to routines" onClick={() => go('/')}>
+              {Icon.back}
+            </button>
+            <button className="ib" aria-label="Edit routine" onClick={() => go('edit', boot.routineId)}>
+              {Icon.pen}
+            </button>
+          </div>
+          <h1 className="disp">{boot.routineName}</h1>
+          {about && <p className="soft">{about}</p>}
+          {items.length === 0 && <p>There are no exercises left in this routine. Edit it to add some.</p>}
+          <div className="plan">
+            <Ladder rungs={rungs} current={-1} starts={starts} minHeight={planHeight(items)}>
+              <ol>
+                {items.map((it, i) => (
+                  <li key={i} style={rungVars(starts[i] + (rungsOf(it) - 1) / 2)}>
+                    <span>{it.name}</span>
+                    <span className="soft">
+                      {it.sets} × {it.target}
+                      {it.kind === 'hold' ? ' s' : ''}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </Ladder>
+          </div>
+        </main>
+        <Mat
+          hot
+          top={[
+            <span key="n">
+              {rungs} set{rungs === 1 ? '' : 's'}
+            </span>,
+            <span key="t">{minutes(estimateSec(items))}</span>,
+          ]}
+        >
+          <button onClick={primary} disabled={st.steps.length === 0 || items.length === 0}>
             Start
           </button>
-        </div>
-      </div>
+        </Mat>
+        {sheet === 'replace' && blocked && (
+          <Sheet
+            title="Start a new one?"
+            text={`${blocked.routineName} ${blocked.state.status === 'finished' ? "isn't saved yet" : 'is still in progress'}. Starting this one discards it.`}
+            onClose={() => setSheet(null)}
+            actions={[
+              {
+                label: 'Discard and start',
+                tone: 'hot',
+                onClick: () => {
+                  setSheet(null);
+                  send('start');
+                },
+              },
+              { label: 'Go to that one', tone: 'dull', onClick: () => go('play', blocked.routineId) },
+              { label: 'Not now', tone: 'cool', onClick: () => setSheet(null) },
+            ]}
+          />
+        )}
+      </>
     );
   }
 
-  // What to show: the current exercise while working; the coming one during rest, lead-in and switch.
-  const focusIdx = step.type === 'work' || step.type === 'switch' ? st.index : nextWorkIndex(st);
-  const focusStep = st.steps[focusIdx] as Extract<Step, { type: 'work' | 'switch' }> | undefined;
-  const focusItem = focusStep ? items[focusStep.item] : undefined;
-  const afterIdx = nextWorkIndex(st, focusIdx);
-  const after = afterIdx >= 0 ? (st.steps[afterIdx] as Extract<Step, { type: 'work' }>) : null;
+  // The set on screen: this one while working, the coming one during lead-in, rest and switch.
+  const shownIdx = step.type === 'work' ? st.index : nextWorkIndex(st);
+  const shown = st.steps[shownIdx] as WorkStep;
+  const item = items[shown.item];
+  const afterIdx = nextWorkIndex(st, shownIdx);
+  const after = afterIdx >= 0 ? (st.steps[afterIdx] as WorkStep) : null;
+  const rung = st.steps.slice(0, shownIdx).filter((x) => x.type === 'work').length;
+  const doneSets = st.results.filter((r) => r !== null).length;
 
-  const workSteps = st.steps.filter((x) => x.type === 'work').length;
-  const doneSteps = st.results.filter((r) => r !== null).length;
+  const paused = st.status === 'paused';
+  const waiting = paused || isRepsWork;
+  const sound = prefs?.sound ?? true;
+  const lead = step.type === 'lead' ? 'First up, set' : step.type === 'rest' ? 'Up next, set' : 'Set';
+  const unit = paused
+    ? 'Paused'
+    : isRepsWork
+      ? 'reps'
+      : { lead: 'Get ready', switch: 'Switch sides', rest: 'Rest, seconds', work: 'Hold, seconds' }[step.type];
+  const big = secLeft === null ? String(shown.target) : secLeft >= 60 ? clock(secLeft) : String(secLeft);
+  const nextLabel = !after
+    ? 'Last one!'
+    : after.item !== shown.item
+      ? items[after.item].name
+      : after.set === shown.set
+        ? `${sideName(after.side)} side`
+        : `Set ${after.set} of ${item.sets}`;
 
-  let phase = 'work';
-  let label = '';
-  switch (step.type) {
-    case 'lead':
-      phase = 'prep';
-      label = 'Get ready';
-      break;
-    case 'switch':
-      phase = 'prep';
-      label = 'Switch sides · Right next';
-      break;
-    case 'rest':
-      phase = 'rest';
-      label = 'Rest · up next';
-      break;
-    case 'work':
-      label = workLabel(step, items[step.item]);
+  function openEnd() {
+    pausedByEnd.current = st.status === 'running';
+    if (pausedByEnd.current) send('pause');
+    setSheet('end');
   }
-  if (st.status === 'paused') label = `Paused · ${label}`;
-
-  const primaryLabel = st.status === 'paused' ? 'Resume' : isRepsWork ? 'Done' : 'Pause';
-  const nextWorkLabel =
-    focusStep?.type === 'work' && step.type !== 'work' && focusItem ? workLabel(focusStep, focusItem) : null;
+  function closeEnd() {
+    setSheet(null);
+    if (pausedByEnd.current) send('resume');
+  }
 
   return (
-    <div className="player" data-phase={phase} data-paused={st.status === 'paused' || undefined}>
-      <header className="player-top">
-        <button className="icon-btn" aria-label="End workout" onClick={() => setShowEnd(true)}>
-          {Icon.close}
-        </button>
-        <span className="player-progress-text">
-          {focusStep ? `Exercise ${focusStep.item + 1}/${items.length}` : ''}
-        </span>
-        {muteButton}
-      </header>
-      <div
-        className="progress"
-        role="progressbar"
-        aria-label="Workout progress"
-        aria-valuemin={0}
-        aria-valuemax={workSteps}
-        aria-valuenow={doneSteps}
-      >
-        <div style={{ width: `${(doneSteps / Math.max(1, workSteps)) * 100}%` }} />
-      </div>
-
-      <div className="player-main">
-        <p className="phase-label">{label}</p>
-        <h1 className="ex-name">{focusItem?.name ?? 'Finish'}</h1>
-        {nextWorkLabel && <p className="phase-sub">{nextWorkLabel}</p>}
-        <p className="cue">{focusItem?.cue}</p>
-        <div className="big" aria-hidden="true">
-          {secLeft !== null ? (
-            clock(secLeft)
-          ) : step.type === 'work' ? (
-            <>
-              {step.target}
-              <span className="big-unit">reps</span>
-            </>
-          ) : null}
+    <>
+      <main className="player" data-paused={paused || undefined}>
+        <div
+          className="player-ladder"
+          role="progressbar"
+          aria-label="Workout progress"
+          aria-valuemin={0}
+          aria-valuemax={rungs}
+          aria-valuenow={doneSets}
+          aria-valuetext={`${doneSets} of ${rungs} sets done`}
+        >
+          <Ladder rungs={rungs} current={rung} starts={starts} climber />
         </div>
-        <p className="next-up">
-          {after ? (
-            <>
-              Next: <b>{items[after.item].name}</b>
-              {after.item === focusStep?.item ? ` · ${workLabel(after, items[after.item])}` : ''}
-            </>
-          ) : (
-            'Last one!'
-          )}
-        </p>
-      </div>
-
-      <div className="controls">
-        <div className="controls-row">
-          <button className="btn btn-side" onClick={() => send('back')} aria-label="Back to previous set">
-            {Icon.prev}
-            <span>Back</span>
+        <div className="player-top">
+          <button className="ib" aria-label={sound ? 'Mute sounds' : 'Turn sounds on'} onClick={() => void setPrefs({ sound: !sound })}>
+            {sound ? Icon.soundOn : Icon.soundOff}
           </button>
-          <button className="btn btn-primary btn-huge" onClick={primary}>
-            {primaryLabel}
-          </button>
-          <button className="btn btn-side" onClick={() => send('skip')} aria-label="Skip">
-            {Icon.next}
-            <span>Skip</span>
+          <button className="ib" aria-label="End workout" onClick={openEnd}>
+            {Icon.close}
           </button>
         </div>
-        <div className="controls-row controls-secondary">
-          {step.type === 'rest' && (
-            <button className="btn" onClick={() => addTime(15)}>
-              +15 s
-            </button>
+        <div className="now" data-long={item.name.length > 20 || undefined}>
+          <div className="now-head">
+            <h1 className="disp">{item.name}</h1>
+            <p className="now-set">
+              {lead} {shown.set} of {item.sets}
+            </p>
+            {shown.side && <p className="tape side">{sideName(shown.side)} side</p>}
+          </div>
+          <div className="num" data-clock={big.length > 2 || undefined} data-side={shown.side ? '' : undefined} aria-hidden="true">
+            {big}
+          </div>
+          {remaining !== null && (
+            <div className="bar" aria-hidden="true">
+              <i style={{ width: `${Math.min(100, (remaining / Math.max(1, st.stepMs)) * 100)}%` }} />
+            </div>
           )}
-          {isRepsWork && st.status === 'running' && (
-            <button className="btn" onClick={() => send('pause')}>
-              Pause
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {announce}
-      </div>
-
-      {showEnd && (
-        <div className="sheet-backdrop" onClick={() => setShowEnd(false)}>
-          <div
-            className="sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="end-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 id="end-title">End workout?</h2>
-            <button
-              className="btn btn-accent"
-              onClick={() => {
-                setShowEnd(false);
-                send('finish');
-              }}
-            >
-              Finish and review
-            </button>
-            <button className="btn btn-danger" onClick={() => void discard()}>
-              Discard workout
-            </button>
-            <button className="btn btn-ghost" onClick={() => setShowEnd(false)} autoFocus>
-              Keep going
-            </button>
+          <div className="now-say">
+            <p className="unit">{unit}</p>
+            <p className="soft cue">{item.cue}</p>
+            <p className="next">
+              {after && <span className="soft">{step.type === 'work' ? 'Next' : 'Then'} </span>}
+              {nextLabel}
+            </p>
           </div>
         </div>
+        <div className="sr-only" aria-live="polite" aria-atomic="true">
+          {announce}
+        </div>
+      </main>
+      <Mat
+        hot={waiting}
+        top={[
+          <button key="back" onClick={() => send('back')}>
+            {Icon.prev} Back <kbd>←</kbd>
+          </button>,
+          step.type === 'rest' ? (
+            <button key="mid" aria-label="Add 15 seconds" onClick={() => addTime(15)}>
+              +15 s
+            </button>
+          ) : isRepsWork && !paused ? (
+            <button key="mid" onClick={() => send('pause')}>
+              Pause
+            </button>
+          ) : (
+            <span key="mid" />
+          ),
+          <button key="skip" onClick={() => send('skip')}>
+            Skip {Icon.next} <kbd>→</kbd>
+          </button>,
+        ]}
+      >
+        <button onClick={primary}>
+          {paused ? 'Resume' : isRepsWork ? 'Done' : 'Pause'} <kbd>Space</kbd>
+        </button>
+      </Mat>
+      {sheet === 'end' && (
+        <Sheet
+          title="End workout?"
+          text={`${doneSets} of ${rungs} sets done. Finishing lets you check them and save.`}
+          onClose={closeEnd}
+          actions={[
+            { label: 'Finish and review', tone: 'hot', onClick: () => send('finish') },
+            { label: 'Discard workout', tone: 'dull', onClick: () => void discard() },
+            { label: 'Keep going', tone: 'cool', onClick: closeEnd },
+          ]}
+        />
       )}
-    </div>
+    </>
   );
 }

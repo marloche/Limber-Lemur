@@ -1,11 +1,43 @@
-import { useState } from 'react';
-import { getPrefs, setPrefs } from '../db/db';
+import { useRef, useState } from 'react';
+import { exportBackup, importBackup, parseBackup, type Backup } from '../db/backup';
+import { db, getPrefs, setPrefs } from '../db/db';
 import { useLive } from '../db/useLive';
+import { nextRest, shortDate } from '../logic/format';
 import { canVibrate } from '../player/haptics';
+import { Choice, Page, Pegs, Rung, Sheet, Switch } from '../ui/gym';
+import { isIOS } from '../ui/InstallHint';
+
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+/** Phones get the share sheet (Save to Files), computers a download. False when I backed out of the share sheet. */
+async function saveFile(name: string, text: string): Promise<boolean> {
+  const file = new File([text], name, { type: 'application/json' });
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return true;
+    } catch (e) {
+      if ((e as DOMException).name === 'AbortError') return false;
+      // some browsers say they can share a file and then refuse: download it instead
+    }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  return true;
+}
 
 export function Settings() {
-  const prefs = useLive(() => getPrefs(), []);
+  const data = useLive(async () => {
+    const [prefs, last, workouts, routines] = await Promise.all([getPrefs(), db.settings.get('lastBackup'), db.sessions.count(), db.routines.count()]);
+    return { prefs, last: typeof last?.value === 'number' ? last.value : null, workouts, routines };
+  }, []);
   const [updateMsg, setUpdateMsg] = useState('');
+  const [backupMsg, setBackupMsg] = useState<{ title: string; text: string; bad?: boolean } | null>(null);
+  const [incoming, setIncoming] = useState<Backup | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   async function checkUpdate() {
     const reg = await navigator.serviceWorker?.getRegistration();
@@ -19,56 +51,117 @@ export function Settings() {
     }
   }
 
-  if (!prefs) return null;
+  async function backUp() {
+    setBackupMsg(null);
+    const d = new Date();
+    const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+    if (await saveFile(`limber-lemur-${day}.json`, JSON.stringify(await exportBackup()))) await db.settings.put({ key: 'lastBackup', value: Date.now() });
+  }
+
+  async function readFile(file: File | undefined) {
+    if (!file) return;
+    setBackupMsg(null);
+    const b = parseBackup(await file.text());
+    if (b) setIncoming(b);
+    else setBackupMsg({ title: "That file isn't a Limber-Lemur backup.", text: 'Nothing was changed.', bad: true });
+  }
+
+  async function restore(b: Backup) {
+    setIncoming(null);
+    try {
+      await importBackup(b);
+      setBackupMsg({ title: 'Restored.', text: `${count(b.sessions.length, 'workout')} and ${count(b.routines.length, 'routine')} are back.` });
+    } catch (e) {
+      console.error(e);
+      setBackupMsg({ title: "Couldn't restore that file.", text: 'Nothing was changed.', bad: true });
+    }
+  }
+
+  if (!data) return null;
+  const { prefs } = data;
+  const vibrates = canVibrate();
 
   return (
-    <>
-      <h1>Settings</h1>
-      <ul className="list">
-        <li>
-          <label className="row toggle-row">
-            <span className="row-text">
-              <span className="row-title">Sound</span>
-              <span className="meta">Beeps at 3-2-1 and when a step changes.</span>
-            </span>
-            <input
-              type="checkbox"
-              role="switch"
-              checked={prefs.sound}
-              onChange={(e) => void setPrefs({ sound: e.target.checked })}
-            />
-          </label>
+    <Page title="Settings" foot="tabs">
+      <ul className="settings">
+        <li className="li">
+          <span>
+            <b>Rest time</b>
+            <small>For exercises you add</small>
+          </span>
+          <Pegs label="Rest seconds" value={prefs.defaultRestSec} unit="s" onStep={(d) => void setPrefs({ defaultRestSec: nextRest(prefs.defaultRestSec, d) })} />
         </li>
-        <li>
-          <label className="row toggle-row">
-            <span className="row-text">
-              <span className="row-title">Vibration</span>
-              <span className="meta">
-                {canVibrate() ? 'Buzz when a step changes.' : "This browser can't vibrate (iPhone Safari has no vibration)."}
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              role="switch"
-              checked={prefs.vibration}
-              onChange={(e) => void setPrefs({ vibration: e.target.checked })}
-            />
-          </label>
+        <li className="li">
+          <span>
+            <b>Sound</b>
+            <small>3-2-1 beeps and changes</small>
+          </span>
+          <Switch label="Sound" on={prefs.sound} onChange={(sound) => void setPrefs({ sound })} />
+        </li>
+        <li className="li">
+          <span>
+            <b>Vibration</b>
+            <small>{vibrates ? 'Buzz when a step changes' : `Not possible on ${isIOS() ? 'iPhone' : 'this device'}`}</small>
+          </span>
+          <Switch label="Vibration" on={vibrates && prefs.vibration} disabled={!vibrates} onChange={(vibration) => void setPrefs({ vibration })} />
+        </li>
+        <li className="set-theme">
+          <b>Theme</b>
+          <Choice label="Theme" value={prefs.theme} options={[['system', 'System'], ['dark', 'Dark'], ['light', 'Light']]} onChange={(theme) => void setPrefs({ theme })} />
         </li>
       </ul>
-
-      <section>
-        <h2>App</h2>
-        <p className="meta">Version {__BUILD__} UTC</p>
-        <button className="btn" onClick={() => void checkUpdate()}>
-          Check for update
-        </button>
-        {updateMsg && (
-          <p className="meta" role="status">
-            {updateMsg}
-          </p>
-        )}
-      </section>
-    </>
+      <Rung />
+      <div className="grp">
+        <h2 className="disp">Backup</h2>
+      </div>
+      {backupMsg ? (
+        <p className="tape" role={backupMsg.bad ? 'alert' : 'status'}>
+          <b>{backupMsg.title}</b> {backupMsg.text}
+        </p>
+      ) : (
+        <p className="soft">{isIOS() ? 'Your phone' : 'Your browser'} can clear this app's data. The file is your only copy.</p>
+      )}
+      <button className="plank" onClick={() => void backUp()}>
+        Save a backup file
+      </button>
+      <button className="plank" onClick={() => fileInput.current?.click()}>
+        Restore from a file
+      </button>
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(e) => {
+          void readFile(e.target.files?.[0]);
+          e.target.value = ''; // so the same file can be picked again
+        }}
+      />
+      <p className="soft after-planks">Last backup: {data.last ? shortDate(data.last) : 'never'}</p>
+      <Rung />
+      <div className="grp">
+        <h2 className="disp">Version</h2>
+        <span className="soft">{__BUILD__}</span>
+      </div>
+      <button className="txt" onClick={() => void checkUpdate()}>
+        Check for an update
+      </button>
+      {updateMsg && (
+        <p className="soft" role="status">
+          {updateMsg}
+        </p>
+      )}
+      {incoming && (
+        <Sheet
+          title="Replace everything?"
+          text={`The file has ${count(incoming.sessions.length, 'workout')} and ${count(incoming.routines.length, 'routine')}. This device has ${count(data.workouts, 'workout')} and ${count(data.routines, 'routine')}, and they will be gone for good.`}
+          onClose={() => setIncoming(null)}
+          actions={[
+            { label: 'Replace it all', tone: 'hot', onClick: () => void restore(incoming) },
+            { label: 'Keep what I have', tone: 'cool', onClick: () => setIncoming(null) },
+          ]}
+        />
+      )}
+    </Page>
   );
 }

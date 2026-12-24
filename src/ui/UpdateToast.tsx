@@ -6,9 +6,10 @@ const HOUR = 60 * 60 * 1000;
 /**
  * Registers the service worker and shows "New version ready" when a deploy lands.
  * Reload swaps to the new version; IndexedDB (routines, log, a workout in progress) is untouched.
+ * `hidden` keeps it off screens with unsaved work: a workout or an open form.
  * iOS Home Screen apps rarely check for updates by themselves, so it also checks whenever the app comes back.
  */
-export function UpdateToast() {
+export function UpdateToast({ hidden }: { hidden: boolean }) {
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     offlineReady: [offlineReady, setOfflineReady],
@@ -30,14 +31,15 @@ export function UpdateToast() {
     return () => clearTimeout(t);
   }, [offlineReady, setOfflineReady]);
 
+  if (hidden) return null;
   if (needRefresh) {
     return (
-      <div className="toast" role="status">
+      <div className="tape toast" role="status">
         <span>New version ready.</span>
-        <button className="btn btn-accent" onClick={() => void updateServiceWorker(true)}>
+        <button onClick={() => void updateServiceWorker(true)}>
           Reload
         </button>
-        <button className="btn btn-ghost" onClick={() => setNeedRefresh(false)}>
+        <button onClick={() => setNeedRefresh(false)}>
           Later
         </button>
       </div>
@@ -45,7 +47,7 @@ export function UpdateToast() {
   }
   if (offlineReady) {
     return (
-      <div className="toast" role="status">
+      <div className="tape toast" role="status">
         <span>Ready to work offline.</span>
       </div>
     );

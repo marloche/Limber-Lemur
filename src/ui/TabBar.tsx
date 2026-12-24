@@ -10,14 +10,9 @@ const TABS = [
 
 export function TabBar({ current }: { current: string }) {
   return (
-    <nav className="tabbar" aria-label="Main">
+    <nav className="tabs" aria-label="Main">
       {TABS.map((t) => (
-        <button
-          key={t.id}
-          className="tab"
-          aria-current={current === t.id ? 'page' : undefined}
-          onClick={() => go(t.id === 'routines' ? '/' : t.id)}
-        >
+        <button key={t.id} aria-current={current === t.id ? 'page' : undefined} onClick={() => go(t.id === 'routines' ? '/' : t.id)}>
           {t.icon}
           <span>{t.label}</span>
         </button>

@@ -64,7 +64,7 @@ export const SEED_ROUTINES: Routine[] = [
   },
   {
     id: 'starter-split-push',
-    name: 'Split · Push',
+    name: 'Push day',
     description: 'Push day of a push/pull/legs split.',
     starter: true,
     updatedAt: 0,
@@ -78,7 +78,7 @@ export const SEED_ROUTINES: Routine[] = [
   },
   {
     id: 'starter-split-pull',
-    name: 'Split · Pull',
+    name: 'Pull day',
     description: 'Pull day. Needs a pull-up bar and a low bar or sturdy table.',
     starter: true,
     updatedAt: 0,
@@ -92,7 +92,7 @@ export const SEED_ROUTINES: Routine[] = [
   },
   {
     id: 'starter-split-legs',
-    name: 'Split · Legs',
+    name: 'Legs day',
     description: 'Leg day of the split, with core to finish.',
     starter: true,
     updatedAt: 0,

@@ -1,73 +1,81 @@
 import { db } from '../db/db';
+import { SEED_ROUTINES } from '../db/seed/routines';
 import { useLive } from '../db/useLive';
 import { estimateSec, toPlanItems } from '../engine/plan';
 import { minutes } from '../logic/format';
 import { go } from '../router';
-import { SEED_ROUTINES } from '../db/seed/routines';
+import { Empty, Page, Rung } from '../ui/gym';
+import { Icon } from '../ui/icons';
+import { InstallHint } from '../ui/InstallHint';
+import { Athlete } from '../ui/Lemur';
 
 const STARTER_ORDER = SEED_ROUTINES.map((r) => r.id);
 
+async function restoreStarters() {
+  const have = new Set(await db.routines.toCollection().primaryKeys());
+  await db.routines.bulkAdd(SEED_ROUTINES.filter((r) => !have.has(r.id)));
+}
+
 export function Routines() {
   const data = useLive(async () => {
-    const [routines, exercises, active] = await Promise.all([
-      db.routines.toArray(),
-      db.exercises.toArray(),
-      db.active.get('current'),
-    ]);
-    return { routines, exercises: new Map(exercises.map((e) => [e.id, e])), active };
+    const [routines, exercises] = await Promise.all([db.routines.toArray(), db.exercises.toArray()]);
+    return { routines, exercises: new Map(exercises.map((e) => [e.id, e])) };
   }, []);
 
-  if (!data) return null;
   // Mine first (newest edit on top), then the starters in their shipped order.
-  const rank = (id: string) => {
-    const i = STARTER_ORDER.indexOf(id);
-    return i === -1 ? STARTER_ORDER.length : i;
-  };
-  const routines = [...data.routines].sort(
+  const routines = [...(data?.routines ?? [])].sort(
     (a, b) =>
       Number(!!a.starter) - Number(!!b.starter) ||
       b.updatedAt - a.updatedAt ||
-      rank(a.id) - rank(b.id) ||
+      STARTER_ORDER.indexOf(a.id) - STARTER_ORDER.indexOf(b.id) ||
       a.name.localeCompare(b.name),
   );
 
-  async function start(id: string) {
-    const active = data?.active;
-    if (active && active.routineId !== id) {
-      const what = active.state.status === 'finished' ? 'an unsaved workout' : 'a workout in progress';
-      if (!confirm(`You have ${what} (${active.routineName}). Discard it and start this one?`)) return;
-      await db.active.delete('current');
-    }
-    go('play', id);
-  }
-
   return (
-    <>
-      <h1>Routines</h1>
-      <ul className="cards">
+    <Page
+      title="Routines"
+      foot="tabs"
+      action={
+        <button className="ib" aria-label="New routine" onClick={() => go('edit', 'new')}>
+          {Icon.plus}
+        </button>
+      }
+    >
+      <InstallHint />
+      {data && routines.length === 0 && (
+        <Empty title="No routines left" text="Build one from the library, or bring back the six starters.">
+          <button className="plank" onClick={() => go('edit', 'new')}>
+            New routine
+          </button>
+          <button className="plank" onClick={() => void restoreStarters()}>
+            Bring back starters
+          </button>
+        </Empty>
+      )}
+      <ul>
         {routines.map((r) => {
-          const items = toPlanItems(r, data.exercises);
+          const items = toPlanItems(r, data!.exercises);
+          const first = items[0]?.category;
           return (
-            <li key={r.id} className="card routine-card">
-              <div className="routine-text">
-                <h2>{r.name}</h2>
-                {r.description && <p className="muted">{r.description}</p>}
-                <p className="meta">
-                  {items.length} exercise{items.length === 1 ? '' : 's'} · ~{minutes(estimateSec(items))}
-                </p>
-              </div>
-              <button
-                className="btn btn-accent btn-start"
-                onClick={() => void start(r.id)}
-                disabled={items.length === 0}
-                aria-label={`Start ${r.name}`}
-              >
-                Start
+            <li key={r.id}>
+              <button className="rt" onClick={() => go('play', r.id)}>
+                <span>
+                  <span className="disp">{r.name}</span>
+                  <span className="soft">
+                    {items.length} exercise{items.length === 1 ? '' : 's'}, {minutes(estimateSec(items))}
+                  </span>
+                </span>
+                {first && (
+                  <span className="rt-fig" data-hang={first === 'pull' || undefined}>
+                    <Athlete category={first} size={88} />
+                  </span>
+                )}
               </button>
+              <Rung />
             </li>
           );
         })}
       </ul>
-    </>
+    </Page>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SEED_EXERCISES } from '../db/seed/exercises';
-import { filterExercises, progressionChain } from './library';
+import { filterExercises, leadsTo, progressionChain } from './library';
 
 const none = { query: '', category: null, target: null };
 
@@ -36,5 +36,13 @@ describe('progressionChain', () => {
 
   it('is just the exercise when it has no progression', () => {
     expect(progressionChain('cobra', SEED_EXERCISES).map((e) => e.id)).toEqual(['cobra']);
+  });
+});
+
+describe('leadsTo', () => {
+  it('follows links forward only, so the form can refuse a loop', () => {
+    expect(leadsTo('wall-push-up', 'push-up', SEED_EXERCISES)).toBe(true);
+    expect(leadsTo('push-up', 'wall-push-up', SEED_EXERCISES)).toBe(false);
+    expect(leadsTo('push-up', 'push-up', SEED_EXERCISES)).toBe(true);
   });
 });

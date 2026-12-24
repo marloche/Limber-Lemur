@@ -13,7 +13,7 @@ const SLUG = 'limber-lemur';
 // One stamp per build, shown in Settings so I can tell which version is running.
 const BUILD = new Date().toISOString().slice(0, 16).replace('T', ' ');
 
-const DARK = '#0b0d10';
+const DARK = '#0e0b09';
 
 export default defineConfig({
   base: BASE,
@@ -44,7 +44,7 @@ export default defineConfig({
       workbox: {
         cacheId: SLUG,
         cleanupOutdatedCaches: true, // only touches this scope's old precaches
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
         navigateFallback: 'index.html',
       },
     }),
