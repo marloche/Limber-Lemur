@@ -1,31 +1,24 @@
 import { Children, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
-import { CATEGORIES, type Category } from '../types';
 import { Icon } from './icons';
-import { Athlete, Climber, Sitter } from './Lemur';
+import { Climber, Sitter } from './Lemur';
 
-// The parts every screen is built from: wall bars, a title board, crash mats, pegs.
+// The parts every screen is built from: wall bars, a title board, crash mats, a ladder, pegs.
 
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
 
 interface PageProps {
   title: string;
-  onBack?: () => void;
-  /** Icon button at the right end of the board. */
+  /** Button at the right end of the board. */
   action?: ReactNode;
   /** What is fixed at the bottom, so the page leaves room for it. */
   foot: 'tabs' | 'mat' | 'thin' | 'none';
   children: ReactNode;
 }
 
-export function Page({ title, onBack, action, foot, children }: PageProps) {
+export function Page({ title, action, foot, children }: PageProps) {
   return (
     <main className="wall" data-foot={foot}>
-      <header className="board" data-back={onBack ? '' : undefined}>
-        {onBack && (
-          <button className="ib" aria-label="Back" onClick={onBack}>
-            {Icon.back}
-          </button>
-        )}
+      <header className="board">
         <h1 className="disp">{title}</h1>
         {action}
       </header>
@@ -36,10 +29,10 @@ export function Page({ title, onBack, action, foot, children }: PageProps) {
 
 export const Rung = () => <div className="rung" />;
 
-export function Empty({ title, text, size, children }: { title: string; text: string; size?: number; children?: ReactNode }) {
+export function Empty({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
   return (
     <div className="empty">
-      <Sitter size={size} />
+      <Sitter />
       <Rung />
       <h2 className="disp">{title}</h2>
       <p className="soft">{text}</p>
@@ -68,37 +61,37 @@ export function Mat({ hot = false, top, children }: { hot?: boolean; top?: React
   );
 }
 
-interface LadderProps {
-  /** Number of rungs: one per set (two when a set runs left then right). */
-  rungs: number;
-  /** The current rung; everything up to it is lit. -1 = not started. */
-  current: number;
-  /** Rungs where a new exercise starts; marked with tape. */
-  starts: number[];
-  climber?: boolean;
-  /** Placed on the same scale as the rungs: use `rungVars(k)`. */
-  children?: ReactNode;
-  minHeight?: number;
-}
-
+/** Places something at rung `k` of the ladder it is in. */
 export const rungVars = (k: number): Vars => ({ '--k': k });
 
-export function Ladder({ rungs, current, starts, climber, children, minHeight }: LadderProps) {
+interface LadderProps {
+  /** Number of rungs, easiest at the bottom. */
+  rungs: number;
+  /** The rung I'm on: the ones below it are lit and white tape marks it. -1 = not started, `rungs` = all climbed. */
+  place: number;
+  /** Where the lemur is: hanging from my rung, or sitting on the ground. */
+  lemur: 'climbing' | 'ground';
+  /** Placed on the same scale as the rungs: use `rungVars(k)`. */
+  children?: ReactNode;
+}
+
+export function Ladder({ rungs, place, lemur, children }: LadderProps) {
+  const all = place >= rungs;
   return (
-    <div className="ladder" style={{ '--n': Math.max(1, rungs - 1), minHeight } as Vars}>
+    <div className="ladder" style={{ '--n': rungs - 1 } as Vars}>
       <div className="ladder-bars" aria-hidden="true">
-        <i className="upright" />
-        <i className="upright lit" style={rungVars(current)} />
+        <i className="post" />
+        {place >= 0 && <i className={all ? 'post lit all' : 'post lit'} style={rungVars(place)} />}
         {Array.from({ length: rungs }, (_, k) => (
-          <i key={k} className={k <= current ? 'step lit' : 'step'} style={rungVars(k)} />
+          <i key={k} className={k < place ? 'step lit' : 'step'} style={rungVars(k)} />
         ))}
-        {starts
-          .filter((k) => k > 0)
-          .map((k) => (
-            <i key={`t${k}`} className="mark" style={rungVars(k - 0.5)} />
-          ))}
-        {climber && (
-          <div className="climber" style={rungVars(Math.max(0, current))}>
+        {place >= 0 && !all && <i className="mark" style={rungVars(place)} />}
+        {lemur === 'ground' ? (
+          <div className="grounded">
+            <Sitter size={110} ground />
+          </div>
+        ) : (
+          <div className="climber" style={rungVars(Math.min(place, rungs - 1))}>
             <Climber />
           </div>
         )}
@@ -113,29 +106,19 @@ interface PegsProps {
   label: string;
   value: number;
   unit?: string;
+  /** Leaves the number out, for when it's shown elsewhere. */
+  bare?: boolean;
   onStep: (dir: 1 | -1) => void;
-  /** Lets the number be typed as well. */
-  onType?: (value: number) => void;
 }
 
 /** A number with a wooden peg on each side. */
-export function Pegs({ label, value, unit, onStep, onType }: PegsProps) {
+export function Pegs({ label, value, unit, bare, onStep }: PegsProps) {
   return (
     <span className="pegs">
       <button type="button" className="peg" aria-label={`${label}: less`} onClick={() => onStep(-1)}>
         −
       </button>
-      {onType ? (
-        <input
-          type="number"
-          inputMode="numeric"
-          min={0}
-          aria-label={label}
-          value={value}
-          onFocus={(e) => e.target.select()}
-          onChange={(e) => onType(e.target.valueAsNumber)}
-        />
-      ) : (
+      {!bare && (
         <output>
           {value}
           {unit ? ` ${unit}` : ''}
@@ -148,9 +131,17 @@ export function Pegs({ label, value, unit, onStep, onType }: PegsProps) {
   );
 }
 
-export function Switch({ label, on, onChange, disabled }: { label: string; on: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
+export function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  return <button type="button" className="sw" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
+}
+
+/** A tick box on the top face of a mat. */
+export function Tick({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <button type="button" className="sw" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />
+    <button type="button" role="checkbox" aria-checked={on} onClick={() => onChange(!on)}>
+      <span className="tick">{on && Icon.tick}</span>
+      {label}
+    </button>
   );
 }
 
@@ -166,29 +157,24 @@ export function Choice<T extends string>({ label, value, options, onChange }: { 
   );
 }
 
-/** The six lemurs on a rung. With nothing picked they are all lit. */
-export function CategoryPicker({ value, onPick }: { value: Category | null; onPick: (c: Category) => void }) {
-  return (
-    <div className="line-up" role="group" aria-label="Category">
-      <i className="rung" />
-      {CATEGORIES.map((c) => (
-        <button type="button" key={c.id} aria-pressed={value === c.id} data-off={(value !== null && value !== c.id) || undefined} onClick={() => onPick(c.id)}>
-          <Athlete category={c.id} size={50} />
-          <span>{c.label}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export interface SheetAction {
   label: string;
   tone: 'hot' | 'dull' | 'cool';
   onClick: () => void;
 }
 
+interface SheetProps {
+  title: string;
+  text: string;
+  /** Drawing to the right of the text. */
+  art?: ReactNode;
+  children?: ReactNode;
+  actions: SheetAction[];
+  onClose: () => void;
+}
+
 /** A question from the bottom of the screen. Put the safe answer last: it gets the focus. */
-export function Sheet({ title, text, actions, onClose }: { title: string; text: string; actions: SheetAction[]; onClose: () => void }) {
+export function Sheet({ title, text, art, children, actions, onClose }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const safe = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -211,12 +197,18 @@ export function Sheet({ title, text, actions, onClose }: { title: string; text: 
     >
       <Rung />
       <div className="sheet-say">
-        <h2 id="sheet-title" className="disp">
-          {title}
-        </h2>
-        <p id="sheet-text" className="soft">
-          {text}
-        </p>
+        <div className={art ? 'sheet-art' : undefined}>
+          <div>
+            <h2 id="sheet-title" className="disp">
+              {title}
+            </h2>
+            <p id="sheet-text" className={art || children ? undefined : 'soft'}>
+              {text}
+            </p>
+          </div>
+          {art}
+        </div>
+        {children}
       </div>
       {actions.map((a, i) => (
         <button key={a.label} ref={i === actions.length - 1 ? safe : undefined} className="slab" data-tone={a.tone} onClick={a.onClick}>

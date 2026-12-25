@@ -2,12 +2,10 @@ import { useRef, useState } from 'react';
 import { exportBackup, importBackup, parseBackup, type Backup } from '../db/backup';
 import { db, getPrefs, setPrefs } from '../db/db';
 import { useLive } from '../db/useLive';
-import { nextRest, shortDate } from '../logic/format';
+import { nextRest, plural, shortDate } from '../logic/format';
 import { canVibrate } from '../player/haptics';
 import { Choice, Page, Pegs, Rung, Sheet, Switch } from '../ui/gym';
 import { isIOS } from '../ui/InstallHint';
-
-const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 /** Phones get the share sheet (Save to Files), computers a download. False when I backed out of the share sheet. */
 async function saveFile(name: string, text: string): Promise<boolean> {
@@ -31,8 +29,8 @@ async function saveFile(name: string, text: string): Promise<boolean> {
 
 export function Settings() {
   const data = useLive(async () => {
-    const [prefs, last, workouts, routines] = await Promise.all([getPrefs(), db.settings.get('lastBackup'), db.sessions.count(), db.routines.count()]);
-    return { prefs, last: typeof last?.value === 'number' ? last.value : null, workouts, routines };
+    const [prefs, last, logged, skills] = await Promise.all([getPrefs(), db.settings.get('lastBackup'), db.sessions.count(), db.skills.toArray()]);
+    return { prefs, last: typeof last?.value === 'number' ? last.value : null, logged, ladders: skills.filter((r) => r.at).length };
   }, []);
   const [updateMsg, setUpdateMsg] = useState('');
   const [backupMsg, setBackupMsg] = useState<{ title: string; text: string; bad?: boolean } | null>(null);
@@ -70,7 +68,7 @@ export function Settings() {
     setIncoming(null);
     try {
       await importBackup(b);
-      setBackupMsg({ title: 'Restored.', text: `${count(b.sessions.length, 'workout')} and ${count(b.routines.length, 'routine')} are back.` });
+      setBackupMsg({ title: 'Restored.', text: `${plural(b.sessions.length, 'practice')} ${b.sessions.length === 1 ? 'is' : 'are'} back${b.skills ? ', and your ladders' : ''}.` });
     } catch (e) {
       console.error(e);
       setBackupMsg({ title: "Couldn't restore that file.", text: 'Nothing was changed.', bad: true });
@@ -79,32 +77,47 @@ export function Settings() {
 
   if (!data) return null;
   const { prefs } = data;
-  const vibrates = canVibrate();
 
   return (
     <Page title="Settings" foot="tabs">
       <ul className="settings">
         <li className="li">
           <span>
-            <b>Rest time</b>
-            <small>For exercises you add</small>
+            <b>Rest</b>
+            <small>Between sets</small>
           </span>
-          <Pegs label="Rest seconds" value={prefs.defaultRestSec} unit="s" onStep={(d) => void setPrefs({ defaultRestSec: nextRest(prefs.defaultRestSec, d) })} />
+          <Pegs label="Rest seconds" value={prefs.restSec} unit="s" onStep={(d) => void setPrefs({ restSec: nextRest(prefs.restSec, d) })} />
+        </li>
+        <li className="li">
+          <span>
+            <b>Warm-up first</b>
+            <small>Matched to the skill, 1 min</small>
+          </span>
+          <Switch label="Warm-up first" on={prefs.warmUp} onChange={(warmUp) => void setPrefs({ warmUp })} />
+        </li>
+        <li className="li">
+          <span>
+            <b>Stretch after</b>
+            <small>What that skill tightens, 1 min</small>
+          </span>
+          <Switch label="Stretch after" on={prefs.stretch} onChange={(stretch) => void setPrefs({ stretch })} />
         </li>
         <li className="li">
           <span>
             <b>Sound</b>
-            <small>3-2-1 beeps and changes</small>
+            <small>3-2-1, goal reached and changes</small>
           </span>
           <Switch label="Sound" on={prefs.sound} onChange={(sound) => void setPrefs({ sound })} />
         </li>
-        <li className="li">
-          <span>
-            <b>Vibration</b>
-            <small>{vibrates ? 'Buzz when a step changes' : `Not possible on ${isIOS() ? 'iPhone' : 'this device'}`}</small>
-          </span>
-          <Switch label="Vibration" on={vibrates && prefs.vibration} disabled={!vibrates} onChange={(vibration) => void setPrefs({ vibration })} />
-        </li>
+        {canVibrate() && (
+          <li className="li">
+            <span>
+              <b>Vibration</b>
+              <small>Buzz when a step changes</small>
+            </span>
+            <Switch label="Vibration" on={prefs.vibration} onChange={(vibration) => void setPrefs({ vibration })} />
+          </li>
+        )}
         <li className="set-theme">
           <b>Theme</b>
           <Choice label="Theme" value={prefs.theme} options={[['system', 'System'], ['dark', 'Dark'], ['light', 'Light']]} onChange={(theme) => void setPrefs({ theme })} />
@@ -153,8 +166,12 @@ export function Settings() {
       )}
       {incoming && (
         <Sheet
-          title="Replace everything?"
-          text={`The file has ${count(incoming.sessions.length, 'workout')} and ${count(incoming.routines.length, 'routine')}. This device has ${count(data.workouts, 'workout')} and ${count(data.routines, 'routine')}, and they will be gone for good.`}
+          title={incoming.skills ? 'Replace everything?' : 'Replace your log?'}
+          text={
+            incoming.skills
+              ? `The file has ${plural(incoming.sessions.length, 'practice')} and ${plural(incoming.skills.filter((r) => r.at).length, 'ladder')}. This device has ${plural(data.logged, 'practice')} and ${plural(data.ladders, 'ladder')}, and they will be gone for good.`
+              : `This file is from before skills. Its ${plural(incoming.sessions.length, 'workout')} would replace the ${plural(data.logged, 'practice')} logged here, for good. Your ladders stay.`
+          }
           onClose={() => setIncoming(null)}
           actions={[
             { label: 'Replace it all', tone: 'hot', onClick: () => void restore(incoming) },

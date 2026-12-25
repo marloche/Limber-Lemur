@@ -28,7 +28,7 @@ export default defineConfig({
         id: BASE,
         name: 'Limber-Lemur',
         short_name: 'Limber',
-        description: 'Calisthenics and stretching routines with guided timers.',
+        description: 'Calisthenics skills, one rung at a time, with guided practice.',
         start_url: BASE,
         scope: BASE,
         display: 'standalone',

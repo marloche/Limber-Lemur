@@ -1,5 +1,3 @@
-import type { Category } from '../types';
-
 /* Original artwork as plain data. Filled shapes only use M, C, L and Z with absolute coordinates. */
 
 export interface Shape {
@@ -46,9 +44,18 @@ export const FACE: Shape[] = [
   { d: 'M43 82C45 86.500 55 86.500 57 82C56 89.500 44 89.500 43 82Z', fill: BLACK },
 ];
 
-export interface Athlete {
-  /** Rounded strokes: legs, torso, arms, equipment. */
-  limbs: { d: string; w: number }[];
+interface Line {
+  d: string;
+  w: number;
+}
+
+export interface Figure {
+  /** What it's done on, in wood. */
+  gear: Line[];
+  /** The end of a bar seen from the side. */
+  dot?: [x: number, y: number];
+  /** Rounded strokes: legs, torso, arms. */
+  limbs: Line[];
   /** Head position and tilt; `front` faces the viewer. */
   head: { x: number; y: number; tilt?: number; front?: boolean };
   /** Tail curve from the hip to the tip. */
@@ -60,73 +67,139 @@ export const HEAD_SIDE = 'M-4.600 .400C-4.800 -1.500 -4.700 -2.600 -4.300 -3.400
 export const EYE_SIDE = { x: 1.5, y: -0.9 };
 export const HEAD_FRONT = 'M0 -4.500C.900 -4.500 1.700 -4.400 2.400 -4.100C3.200 -6 4.800 -7.200 5.800 -6.700C6.900 -6.100 6.400 -3.700 5 -2C5.300 -1.200 5.400 -.400 5.200 .500C4.800 2.600 2.300 5.200 0 5.200C-2.300 5.200 -4.800 2.600 -5.200 .500C-5.400 -.400 -5.300 -1.200 -5 -2C-6.400 -3.700 -6.900 -6.100 -5.800 -6.700C-4.800 -7.200 -3.200 -6 -2.400 -4.100C-1.700 -4.400 -.900 -4.500 0 -4.500Z';
 
-/** One athlete per category, in a 48 × 48 box, standing on a ground line at y = 44. */
-export const ATHLETES: Record<Category, Athlete> = {
-  // a straight plank with locked arms
-  push: {
+const gantry = (y: number): Line[] => [
+  { d: `M4 ${y}V44`, w: 2.6 },
+  { d: `M44 ${y}V44`, w: 2.6 },
+  { d: `M2.500 ${y}H45.500`, w: 3 },
+];
+const post = (x: number): Line[] => [{ d: `M${x} 6V44`, w: 2.4 }];
+const dipBars = (y: number): Line[] => [
+  { d: `M14 ${y}V44`, w: 2.4 },
+  { d: `M34 ${y}V44`, w: 2.4 },
+  { d: `M8 ${y}H40`, w: 2.8 },
+];
+
+/** One lemur per skill id, in a 48 × 48 box, on a ground line at y = 44. */
+export const FIGURES: Record<string, Figure> = {
+  pullup: {
+    gear: gantry(15),
+    limbs: [
+      { d: 'M13 15L11 26L19 22.500', w: 4 },
+      { d: 'M35 15L37 26L29 22.500', w: 4 },
+      { d: 'M24 22V29', w: 9 },
+      { d: 'M21.500 31L20 41', w: 4.4 },
+      { d: 'M26.500 31L28 41', w: 4.4 },
+    ],
+    head: { x: 24, y: 9.5, front: true },
+    tail: 'M26 31C32 40 42 37 40.500 27.500',
+  },
+  muscleup: {
+    gear: gantry(27),
+    limbs: [
+      { d: 'M14 27L18 15.500', w: 4 },
+      { d: 'M34 27L30 15.500', w: 4 },
+      { d: 'M24 16.500V26', w: 9 },
+      { d: 'M22 28.500L21 40', w: 4.4 },
+      { d: 'M26 28.500L27 40', w: 4.4 },
+    ],
+    head: { x: 24, y: 6.8, front: true },
+    tail: 'M26 28C31 42 43 41 41.500 31',
+  },
+  frontlever: {
+    gear: post(21),
+    dot: [21, 6],
+    limbs: [
+      { d: 'M21 6.500L15.500 21.500', w: 4 },
+      { d: 'M15.500 22.500L28 23', w: 7.4 },
+      { d: 'M28 23L44.500 22', w: 4.6 },
+    ],
+    head: { x: 8, y: 22.5, tilt: -78 },
+    tail: 'M28 25C27 38 42 40 41 29',
+  },
+  toes: {
+    gear: post(27),
+    dot: [27, 6],
+    limbs: [
+      { d: 'M26.500 6.500L15 20', w: 4 },
+      { d: 'M15 22L20 33.500', w: 7.4 },
+      { d: 'M21 34L30.500 9.500', w: 4.6 },
+    ],
+    head: { x: 12, y: 13.5, tilt: -14 },
+    tail: 'M19 36C14 43 5 41 6 34C7 28.500 12.500 30 10.500 34.500',
+  },
+  handstand: {
+    gear: [],
+    limbs: [
+      { d: 'M23 42L24 31', w: 4.2 },
+      { d: 'M24 30L24.500 20', w: 7.4 },
+      { d: 'M24.500 19L25 3.500', w: 4.8 },
+    ],
+    head: { x: 29.5, y: 35.5, tilt: 158 },
+    tail: 'M23 19C15 20 8 14 11 8C14 3 20 7 16.500 11.500',
+  },
+  hspu: {
+    gear: [{ d: 'M37 2V44', w: 2.6 }],
+    limbs: [
+      { d: 'M20 42L12.500 36L20.500 30', w: 4 },
+      { d: 'M21 29.500L25 20', w: 7.4 },
+      { d: 'M25.500 19L33.500 4', w: 4.6 },
+    ],
+    head: { x: 26.5, y: 36.5, tilt: 160 },
+    tail: 'M23 19C15 19 9 13 12.500 7.500C16 3 21.500 7.500 18 11.500',
+  },
+  onearm: {
+    gear: [],
     limbs: [
       { d: 'M4.500 41.700L19 33', w: 4.6 },
+      { d: 'M9 42L20 34', w: 4.4 },
       { d: 'M19.300 32.300L34 24', w: 7.6 },
       { d: 'M34.800 24.800L36 41.800', w: 4.2 },
+      { d: 'M32 21.500L25.500 19.500L22.500 26', w: 3.6 },
     ],
     head: { x: 40.2, y: 17.2, tilt: 4 },
-    tail: 'M17 31C10 27 5 18 9 11C13 4.500 22 7.500 20 14',
+    tail: 'M17 31C10 27 5 18 9 11C13 4.500 22 7.500 19 13',
   },
-  // hanging from a bar
-  pull: {
+  pistol: {
+    gear: [],
     limbs: [
-      { d: 'M4 4.500H44', w: 3.2 },
-      { d: 'M14.500 5.500L18.500 19', w: 4.2 },
-      { d: 'M33.500 5.500L29.500 19', w: 4.2 },
-      { d: 'M24 21.500V29', w: 9.4 },
-      { d: 'M21.600 30.500L20 40.500', w: 4.5 },
-      { d: 'M26.400 30.500L28 40.500', w: 4.5 },
+      { d: 'M22 42H28.500', w: 4 },
+      { d: 'M22.500 41L29 31L16.500 31.500', w: 4.8 },
+      { d: 'M17 32.500L43 34.500', w: 4.2 },
+      { d: 'M16 29.500L20.500 18', w: 7.4 },
+      { d: 'M21.500 19.500L37 20.500', w: 3.8 },
     ],
-    head: { x: 24, y: 12.8, front: true },
-    tail: 'M26 30C35 35 42 30 40 23C38.500 17 45 14 46 20',
+    head: { x: 25, y: 9.5, tilt: 2 },
+    tail: 'M14 31.500C5 33 0.500 24 5 17C8.500 12 15 15 11.500 20.500',
   },
-  // a squat with arms reaching forward
-  legs: {
+  dip: {
+    gear: dipBars(29),
     limbs: [
-      { d: 'M24.500 42H31.500', w: 4 },
-      { d: 'M25 41L31.500 30L17.500 29.500', w: 4.8 },
-      { d: 'M17.500 28L23.500 17', w: 7.6 },
-      { d: 'M24.500 18.500L39 20', w: 4 },
+      { d: 'M22 29L14.500 22L22 17.500', w: 4 },
+      { d: 'M23 18.500L24.500 29.500', w: 7.4 },
+      { d: 'M25 31.500L33.500 35L28.500 41.500', w: 4.5 },
     ],
-    head: { x: 28, y: 9, tilt: 2 },
-    tail: 'M15 29.500C6 31 1 22 5.500 15C9 10 15.500 13 12 18.500',
+    head: { x: 27, y: 9.5, tilt: 4 },
+    tail: 'M22 31C15 37 5 35 5.500 27C6 21.500 12 22.500 10 27',
   },
-  // a V-sit
-  core: {
+  lsit: {
+    gear: dipBars(35),
     limbs: [
-      { d: 'M20.500 38.500L43 22.500', w: 4.8 },
-      { d: 'M20 37.500L13.500 25', w: 7.6 },
-      { d: 'M15.500 25.500L32 24.500', w: 4 },
+      { d: 'M17 20.500L20 31', w: 7.4 },
+      { d: 'M20.500 31.500L44 30.500', w: 4.7 },
+      { d: 'M18 20.500L23.500 34.500', w: 3.9 },
     ],
-    head: { x: 13.5, y: 15.2, tilt: -8 },
-    tail: 'M18 41C10 44 2.500 41 3.500 34C4.500 28 11 29 9.500 34.500',
+    head: { x: 20.5, y: 11.5, tilt: 2 },
+    tail: 'M17 32C9 35 2 29 4.500 22C7 16.500 13 19 10 24',
   },
-  // a long lunge, one hand down and one reaching up
-  mobility: {
+  planche: {
+    gear: dipBars(35),
     limbs: [
-      { d: 'M20 31L4.500 41.700', w: 4.6 },
-      { d: 'M20.500 30.500L35.500 29L36.500 41.700', w: 4.6 },
-      { d: 'M20.500 29.500L27 20.500', w: 7.6 },
-      { d: 'M28 22L28.500 41.800', w: 4 },
-      { d: 'M26.500 19L24.800 5', w: 4 },
+      { d: 'M4 21.500L19 23', w: 4.6 },
+      { d: 'M19 23L33 24.500', w: 7.4 },
+      { d: 'M32.500 25.500L27 34.500', w: 4 },
     ],
-    head: { x: 34, y: 14.2, tilt: -2 },
-    tail: 'M18 29C10 27 5.500 19 9 12C12 6.500 19 9 16 14.500',
-  },
-  // a seated fold reaching past the toes
-  stretch: {
-    limbs: [
-      { d: 'M12 41.500H41L43 35', w: 4.6 },
-      { d: 'M12.500 38C13 28 20 25 27.500 29.500', w: 7.8 },
-      { d: 'M27 29.500L42 34.500', w: 4 },
-    ],
-    head: { x: 34.2, y: 26.4, tilt: 30 },
-    tail: 'M10 38.500C1 35 -.500 23 6 17.500C11.500 13.500 17 18 13 22.500',
+    head: { x: 39.6, y: 20.5, tilt: 4 },
+    tail: 'M18 21C13 14 15 5 22 5.500C28 6.500 26.500 13 22 11',
   },
 };
 

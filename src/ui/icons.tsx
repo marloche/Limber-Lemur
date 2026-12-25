@@ -1,4 +1,4 @@
-// Original line icons, 24×24, drawn in currentColor.
+// Original line icons, drawn in currentColor.
 
 const common = {
   width: 24,
@@ -13,15 +13,9 @@ const common = {
 };
 
 export const TabIcons = {
-  routines: (
+  skills: (
     <svg {...common}>
-      <path d="M8 6h12M8 12h12M8 18h12" />
-      <path d="M4 6h.01M4 12h.01M4 18h.01" />
-    </svg>
-  ),
-  library: (
-    <svg {...common}>
-      <path d="M4 4h6v16H4zM14 4l5 1-3 15-5-1z" />
+      <path d="M5 8h14M5 14h14M8 4v16M16 4v16" />
     </svg>
   ),
   log: (
@@ -71,17 +65,6 @@ export const Icon = {
       <path d="M17 9l5 6M22 9l-5 6" />
     </svg>
   ),
-  search: (
-    <svg {...common}>
-      <circle cx="11" cy="11" r="7" />
-      <path d="M20 20l-4-4" />
-    </svg>
-  ),
-  plus: (
-    <svg {...common}>
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  ),
   up: (
     <svg {...common}>
       <path d="M6 14l6-6 6 6" />
@@ -92,9 +75,9 @@ export const Icon = {
       <path d="M6 10l6 6 6-6" />
     </svg>
   ),
-  pen: (
-    <svg {...common}>
-      <path d="M4 20l1-4.5L16 4.5 19.5 8 8.5 19z" />
+  tick: (
+    <svg {...common} width={18} height={18} viewBox="0 0 18 18" strokeWidth={3.4}>
+      <path d="M3 9.500l4 4L15 4.500" />
     </svg>
   ),
   share: (

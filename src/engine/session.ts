@@ -1,21 +1,21 @@
-import type { SessionEntry } from '../types';
-import type { PlanItem, Step } from './plan';
+import type { SetLog } from '../types';
+import type { Step, WorkStep } from './plan';
 
 /*
- * The session player as a pure reducer. Every action carries `now` (ms since epoch); nothing here reads the clock.
+ * A practice as a pure reducer. Every action carries `now` (ms since epoch); nothing here reads the clock.
  *
  * Timing comes from timestamps, never from counting ticks:
- *   running timed step: remaining = endsAt - now
- *   paused timed step:  remaining = remainingMs (frozen)
+ *   timed step:  left = endsAt - now     (paused: remainingMs, frozen)
+ *   hold:        up   = now - upSince    (paused: upMs, frozen)
  * A tick only asks "has endsAt passed?". When the phone was locked for minutes, one tick walks through every step
- * that should have ended, starting each one at the previous one's endsAt, so nothing drifts. It stops at a reps
- * step, which waits for a tap.
+ * that should have ended, starting each one at the previous one's endsAt, so nothing drifts. It stops at a set:
+ * reps wait for a tap, and a hold never starts behind my back.
  */
 
-export type Status = 'ready' | 'running' | 'paused' | 'finished';
+export type Status = 'running' | 'paused' | 'finished';
 
 export interface SessionState {
-  v: 1;
+  v: 2;
   steps: Step[];
   index: number;
   status: Status;
@@ -25,9 +25,13 @@ export interface SessionState {
   remainingMs: number | null;
   /** Length of the current timed step, including any +15 s. */
   stepMs: number;
+  /** Running hold: when it began, moved later by every pause. */
+  upSince: number | null;
+  /** Paused hold: how long it was up. */
+  upMs: number | null;
   /** When the current step began (from the previous step's end while catching up). */
-  stepStartedAt: number | null;
-  startedAt: number | null;
+  stepStartedAt: number;
+  startedAt: number;
   pausedAt: number | null;
   /** Total paused time, so the logged duration is active time. */
   pausedMs: number;
@@ -37,209 +41,203 @@ export interface SessionState {
 }
 
 export type Action =
-  | { type: 'start'; now: number }
   | { type: 'tick'; now: number }
-  /** Reps: did the target. Hold: stop early, keep the time done. Rest/lead/switch: move on. */
+  /** Reps: did the goal. Hold: I'm down, keep the time. Anything else: move on. */
   | { type: 'done'; now: number }
-  /** Reps: record 0. Hold: keep the time done. Rest/lead/switch: move on. */
+  /** Reps: record 0. Hold: keep the time. Anything else: move on. */
   | { type: 'skip'; now: number }
-  /** To the previous work step (from a rest: redo the set just done). */
+  /** Past the rest of the warm-up, or the rest of the stretches. */
+  | { type: 'skipAll'; now: number }
+  /** To the previous set, warm-up or stretch (from a rest: redo the set just done). */
   | { type: 'back'; now: number }
   | { type: 'pause'; now: number }
   | { type: 'resume'; now: number }
   | { type: 'addTime'; now: number; sec: number }
-  /** End now; what's done so far is kept. */
+  /** Correct the set just done. */
+  | { type: 'fix'; now: number; value: number }
+  /** End now. What's done so far is kept, and so is a hold in progress. */
   | { type: 'finish'; now: number };
 
-export function createSession(steps: Step[]): SessionState {
-  return {
-    v: 1,
+/** A lead-in that ended longer ago than this starts over instead of rolling into the hold. */
+const LATE_MS = 2000;
+
+export const isHold = (step: Step): boolean => step.type === 'work' && step.kind === 'hold';
+
+export const currentStep = (st: SessionState): Step => st.steps[st.index];
+
+/** Ms left in the current timed step, or null when it isn't timed. */
+export function remainingMs(st: SessionState, now: number): number | null {
+  if (st.status === 'running' && st.endsAt !== null) return Math.max(0, st.endsAt - now);
+  return st.status === 'paused' ? st.remainingMs : null;
+}
+
+/** Ms the current hold has been up, or null when it isn't a hold. */
+export function upMs(st: SessionState, now: number): number | null {
+  if (st.status === 'running' && st.upSince !== null) return Math.max(0, now - st.upSince);
+  return st.status === 'paused' ? st.upMs : null;
+}
+
+/** Active (unpaused) time since the start. */
+export function activeMs(st: SessionState, now: number): number {
+  const end = st.finishedAt ?? now;
+  const pausing = st.pausedAt !== null ? end - st.pausedAt : 0;
+  return Math.max(0, end - st.startedAt - st.pausedMs - pausing);
+}
+
+/** The set being done, or else the next one. null once only stretches are left. */
+export function comingSet(st: SessionState, from = st.index): WorkStep | null {
+  for (let i = from; i < st.steps.length; i++) {
+    const s = st.steps[i];
+    if (s.type === 'work') return s;
+  }
+  return null;
+}
+
+/** Index of the set just done, or -1. */
+export function lastSetIndex(st: SessionState): number {
+  let i = st.index - 1;
+  while (i >= 0 && st.results[i] === null) i--;
+  return i;
+}
+
+export function startSession(steps: Step[], now: number): SessionState {
+  const st: SessionState = {
+    v: 2,
     steps,
     index: 0,
-    status: 'ready',
+    status: 'running',
     endsAt: null,
     remainingMs: null,
     stepMs: 0,
-    stepStartedAt: null,
-    startedAt: null,
+    upSince: null,
+    upMs: null,
+    stepStartedAt: now,
+    startedAt: now,
     pausedAt: null,
     pausedMs: 0,
     finishedAt: null,
     results: steps.map(() => null),
   };
-}
-
-/** Seconds a step lasts, or null for a reps step (it waits for a tap). */
-export function stepSec(step: Step): number | null {
-  if (step.type === 'work') return step.kind === 'hold' ? step.target : null;
-  return step.sec;
-}
-
-export function currentStep(st: SessionState): Step | undefined {
-  return st.steps[st.index];
-}
-
-/** Ms left in the current timed step, or null when it isn't timed. */
-export function remainingMs(st: SessionState, now: number): number | null {
-  if (st.status === 'running' && st.endsAt !== null) return Math.max(0, st.endsAt - now);
-  if (st.status === 'paused' && st.remainingMs !== null) return st.remainingMs;
-  return null;
-}
-
-/** Active (unpaused) time since start. */
-export function activeMs(st: SessionState, now: number): number {
-  if (st.startedAt === null) return 0;
-  const end = st.finishedAt ?? now;
-  const pausing = st.status === 'paused' && st.pausedAt !== null ? end - st.pausedAt : 0;
-  return Math.max(0, end - st.startedAt - st.pausedMs - pausing);
-}
-
-/** The next work step after `from`, for the "next up" preview. */
-export function nextWorkIndex(st: SessionState, from = st.index): number {
-  for (let i = from + 1; i < st.steps.length; i++) if (st.steps[i].type === 'work') return i;
-  return -1;
+  return enter(st, 0, now);
 }
 
 function enter(st: SessionState, index: number, at: number): SessionState {
+  const next: SessionState = { ...st, index, stepStartedAt: at, stepMs: 0, endsAt: null, remainingMs: null, upSince: null, upMs: null };
   if (index >= st.steps.length) {
-    const pausedMs = st.status === 'paused' && st.pausedAt !== null ? st.pausedMs + (at - st.pausedAt) : st.pausedMs;
-    return {
-      ...st,
-      index: st.steps.length - 1,
-      status: 'finished',
-      endsAt: null,
-      remainingMs: null,
-      pausedAt: null,
-      pausedMs,
-      finishedAt: at,
-    };
+    const pausedMs = st.pausedMs + (st.pausedAt === null ? 0 : at - st.pausedAt);
+    return { ...next, index: st.steps.length - 1, status: 'finished', pausedAt: null, pausedMs, finishedAt: at };
   }
-  const sec = stepSec(st.steps[index]);
-  const ms = sec === null ? 0 : sec * 1000;
+  const step = st.steps[index];
   const paused = st.status === 'paused';
-  return {
-    ...st,
-    index,
-    stepMs: ms,
-    stepStartedAt: at,
-    endsAt: sec === null || paused ? null : at + ms,
-    remainingMs: sec !== null && paused ? ms : null,
-  };
+  if (step.type === 'work') {
+    if (step.kind === 'hold') return paused ? { ...next, upMs: 0 } : { ...next, upSince: at };
+    return next;
+  }
+  const stepMs = step.sec * 1000;
+  return paused ? { ...next, stepMs, remainingMs: stepMs } : { ...next, stepMs, endsAt: at + stepMs };
 }
 
-function record(st: SessionState, value: number): SessionState {
+function record(st: SessionState, index: number, value: number): SessionState {
   const results = st.results.slice();
-  results[st.index] = value;
+  results[index] = value;
   return { ...st, results };
 }
 
-/** Seconds of the current hold that are done. */
-function heldSec(st: SessionState, now: number): number {
-  const left = remainingMs(st, now) ?? 0;
-  return Math.max(0, Math.round((st.stepMs - left) / 1000));
-}
+const heldSec = (st: SessionState, now: number) => Math.floor((upMs(st, now) ?? 0) / 1000);
 
 function catchUp(st: SessionState, now: number): SessionState {
   let s = st;
   while (s.status === 'running' && s.endsAt !== null && now >= s.endsAt) {
-    const at = s.endsAt;
-    if (s.steps[s.index].type === 'work') s = record(s, Math.round(s.stepMs / 1000));
-    s = enter(s, s.index + 1, at);
+    if (currentStep(s).type === 'lead' && now - s.endsAt > LATE_MS) return enter(s, s.index, now);
+    s = enter(s, s.index + 1, s.endsAt);
   }
   return s;
 }
 
-const active = (st: SessionState) => st.status === 'running' || st.status === 'paused';
-
 function leaveStep(st: SessionState, now: number, how: 'done' | 'skip'): SessionState {
-  const step = st.steps[st.index];
-  let s = st;
-  if (step.type === 'work') {
-    if (step.kind === 'reps') s = record(s, how === 'done' ? step.target : 0);
-    else s = record(s, heldSec(s, now));
+  const step = currentStep(st);
+  if (step.type !== 'work') return enter(st, st.index + 1, now);
+  const value = step.kind === 'hold' ? heldSec(st, now) : how === 'done' ? step.goal : 0;
+  return enter(record(st, st.index, value), st.index + 1, now);
+}
+
+/** Where "back" goes: never to a rest, and to the lead-in when the set is a hold. */
+function backIndex(st: SessionState): number {
+  const withLead = (i: number) => (i > 0 && st.steps[i - 1].type === 'lead' ? i - 1 : i);
+  for (let i = st.index - 1; i >= 0; i--) {
+    const { type } = st.steps[i];
+    if (type !== 'rest' && type !== 'lead') return withLead(i);
   }
-  return enter(s, s.index + 1, now);
+  return withLead(st.index); // nothing before: start this one again
 }
 
 export function reduce(st: SessionState, a: Action): SessionState {
-  switch (a.type) {
-    case 'start':
-      if (st.status !== 'ready' || st.steps.length === 0) return st;
-      return enter({ ...st, status: 'running', startedAt: a.now }, 0, a.now);
+  if (st.status === 'finished') return st;
+  if (a.type === 'resume') {
+    if (st.status !== 'paused') return st;
+    return {
+      ...st,
+      status: 'running',
+      endsAt: st.remainingMs === null ? null : a.now + st.remainingMs,
+      remainingMs: null,
+      upSince: st.upMs === null ? null : a.now - st.upMs,
+      upMs: null,
+      pausedMs: st.pausedMs + (st.pausedAt === null ? 0 : a.now - st.pausedAt),
+      pausedAt: null,
+    };
+  }
 
+  const s = catchUp(st, a.now);
+  if (s.status === 'finished') return s;
+  switch (a.type) {
     case 'tick':
-      return catchUp(st, a.now);
+      return s;
 
     case 'done':
-    case 'skip': {
-      const s = catchUp(st, a.now);
-      if (!active(s)) return s;
+    case 'skip':
       return leaveStep(s, a.now, a.type);
+
+    case 'skipAll': {
+      const { type } = currentStep(s);
+      if (type !== 'warm' && type !== 'cool') return s;
+      let i = s.index;
+      while (i < s.steps.length && s.steps[i].type === type) i++;
+      return enter(s, i, a.now);
     }
 
     case 'back': {
-      const s = catchUp(st, a.now);
-      if (!active(s)) return s;
-      let target = -1;
-      for (let i = s.index - 1; i >= 0; i--) {
-        if (s.steps[i].type === 'work') {
-          target = i;
-          break;
-        }
-      }
-      if (target === -1) target = s.index; // nothing before: restart this step
-      const results = s.results.map((r, i) => (i >= target ? null : r));
-      return enter({ ...s, results }, target, a.now);
+      const to = backIndex(s);
+      return enter({ ...s, results: s.results.map((r, i) => (i >= to ? null : r)) }, to, a.now);
     }
 
-    case 'pause': {
-      const s = catchUp(st, a.now);
+    case 'pause':
       if (s.status !== 'running') return s;
-      return {
-        ...s,
-        status: 'paused',
-        remainingMs: s.endsAt === null ? null : Math.max(0, s.endsAt - a.now),
-        endsAt: null,
-        pausedAt: a.now,
-      };
-    }
-
-    case 'resume': {
-      if (st.status !== 'paused') return st;
-      return {
-        ...st,
-        status: 'running',
-        endsAt: st.remainingMs === null ? null : a.now + st.remainingMs,
-        remainingMs: null,
-        pausedMs: st.pausedMs + (st.pausedAt === null ? 0 : a.now - st.pausedAt),
-        pausedAt: null,
-      };
-    }
+      return { ...s, status: 'paused', remainingMs: remainingMs(s, a.now), endsAt: null, upMs: upMs(s, a.now), upSince: null, pausedAt: a.now };
 
     case 'addTime': {
-      const s = catchUp(st, a.now);
       const ms = a.sec * 1000;
-      if (s.status === 'running' && s.endsAt !== null) return { ...s, endsAt: s.endsAt + ms, stepMs: s.stepMs + ms };
-      if (s.status === 'paused' && s.remainingMs !== null)
-        return { ...s, remainingMs: s.remainingMs + ms, stepMs: s.stepMs + ms };
+      if (s.endsAt !== null) return { ...s, endsAt: s.endsAt + ms, stepMs: s.stepMs + ms };
+      if (s.remainingMs !== null) return { ...s, remainingMs: s.remainingMs + ms, stepMs: s.stepMs + ms };
       return s;
     }
 
+    case 'fix': {
+      const i = lastSetIndex(s);
+      return i < 0 ? s : record(s, i, Math.min(9999, Math.max(0, Math.round(a.value))));
+    }
+
     case 'finish': {
-      const s = catchUp(st, a.now);
-      if (!active(s)) return s;
-      return enter(s, s.steps.length, a.now);
+      const held = isHold(currentStep(s)) ? heldSec(s, a.now) : 0;
+      return enter(held > 0 ? record(s, s.index, held) : s, s.steps.length, a.now);
     }
   }
 }
 
-/** What was done, grouped by exercise, for the summary. Sets never reached are left out. */
-export function toEntries(st: SessionState, items: PlanItem[]): SessionEntry[] {
-  const entries: SessionEntry[] = items.map((it) => ({ exerciseId: it.exerciseId, name: it.name, kind: it.kind, sets: [] }));
-  st.steps.forEach((step, i) => {
+/** The sets done so far, in order. Sets never reached are left out. */
+export function toSets(st: SessionState): SetLog[] {
+  return st.steps.flatMap((step, i) => {
     const actual = st.results[i];
-    if (step.type !== 'work' || actual === null) return;
-    entries[step.item].sets.push({ target: step.target, actual, ...(step.side ? { side: step.side } : {}) });
+    if (step.type !== 'work' || actual === null) return [];
+    return [{ target: step.goal, actual, ...(step.side ? { side: step.side } : {}) }];
   });
-  return entries.filter((e) => e.sets.length > 0);
 }

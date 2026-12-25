@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amount, clock, minutes } from './format';
+import { amount, clock, goalText, nextRest } from './format';
 
 describe('format', () => {
   it('clock', () => {
@@ -8,13 +8,22 @@ describe('format', () => {
     expect(clock(75)).toBe('1:15');
     expect(clock(-3)).toBe('0:00');
   });
-  it('minutes never shows 0', () => {
-    expect(minutes(10)).toBe('1 min');
-    expect(minutes(1290)).toBe('22 min');
-  });
   it('amount', () => {
     expect(amount('reps', 1)).toBe('1 rep');
     expect(amount('reps', 8)).toBe('8 reps');
     expect(amount('hold', 30)).toBe('30 s');
+  });
+  it('goal', () => {
+    expect(goalText({ kind: 'hold', sets: 3, goal: 30 })).toBe('3 × 30 s');
+    expect(goalText({ kind: 'reps', sets: 3, goal: 6, each: 'leg' })).toBe('3 × 6 a side');
+  });
+  it('rest steps up and down through the same numbers', () => {
+    const up = [20];
+    while (up.at(-1)! < 90) up.push(nextRest(up.at(-1)!, 1));
+    expect(up).toEqual([20, 25, 30, 45, 60, 75, 90]);
+    const down = [90];
+    while (down.at(-1)! > 20) down.push(nextRest(down.at(-1)!, -1));
+    expect(down.reverse()).toEqual(up);
+    expect(nextRest(0, -1)).toBe(0);
   });
 });

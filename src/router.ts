@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-// Hash routing (#/library, #/play/<id>): GitHub Pages only ever serves index.html, so reloads and deep links never 404.
+// Hash routing (#/log, #/skill/<id>): GitHub Pages only ever serves index.html, so reloads and deep links never 404.
 
 function parse(hash: string): string[] {
   return hash
@@ -20,7 +20,7 @@ export function useRoute(): string[] {
   return parse(hash);
 }
 
-/** go('/library') or go('/play', id). Parts are URL-encoded. */
+/** go('/log') or go('/skill', id). Parts are URL-encoded. */
 export function go(...parts: string[]): void {
   const path = parts
     .flatMap((p) => p.split('/'))

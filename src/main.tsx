@@ -1,13 +1,13 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { ensureSeed } from './db/db';
+import { db } from './db/db';
 import './styles.css';
 import { Empty, Page } from './ui/gym';
 
 const root = createRoot(document.getElementById('root')!);
 
-ensureSeed()
+db.open()
   .then(() => {
     // Ask the browser not to evict this app's data under storage pressure. Export is still the real backup.
     void navigator.storage?.persist?.().catch(() => {});

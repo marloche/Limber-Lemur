@@ -1,14 +1,16 @@
 import { useState } from 'react';
-import { db } from '../db/db';
+import { RUNGS, skillById } from '../content/skills';
+import { db, getSkills } from '../db/db';
 import { useLive } from '../db/useLive';
-import { amount, clock, dayTime, monthName } from '../logic/format';
-import { bests, perWeek, weekStreak } from '../logic/stats';
+import { amount, clock, dayOf, monthName, nb, plural, time } from '../logic/format';
+import { perSet, rungsClimbed } from '../logic/ladder';
+import { bests, perWeek } from '../logic/stats';
 import { go } from '../router';
-import type { Session } from '../types';
+import { TOP, type Session, type SessionEntry } from '../types';
 import { Empty, Page, Rung, Sheet } from '../ui/gym';
 import { Icon } from '../ui/icons';
 
-/** Workouts per week as stacks of mats: one mat per workout. */
+/** Practices per week as stacks of mats: one mat per practice. */
 function WeekStacks({ weeks }: { weeks: { start: number; count: number }[] }) {
   const W = 196;
   const FLOOR = 74;
@@ -20,7 +22,7 @@ function WeekStacks({ weeks }: { weeks: { start: number; count: number }[] }) {
   const label = (i: number) => (i === last ? 'this week' : `week of ${day(weeks[i].start)}`);
   const tallest = weeks.map((w) => w.count).lastIndexOf(max);
   return (
-    <svg className="weeks" viewBox={`0 0 ${W} 96`} role="img" aria-label={`Workouts per week: ${weeks.map((w, i) => `${label(i)} ${w.count}`).join(', ')}`}>
+    <svg className="weeks" viewBox={`0 0 ${W} 96`} role="img" aria-label={`Practices per week: ${weeks.map((w, i) => `${label(i)} ${w.count}`).join(', ')}`}>
       {weeks.map((w, i) => (
         <g key={w.start}>
           <title>{`${label(i)}: ${w.count}`}</title>
@@ -44,23 +46,30 @@ function WeekStacks({ weeks }: { weeks: { start: number; count: number }[] }) {
   );
 }
 
-function setsText(e: Session['entries'][number]): string {
-  return `${e.sets.map((x) => `${x.side ? `${x.side} ` : ''}${x.actual}`).join(', ')}${e.kind === 'hold' ? ' s' : ''}`;
-}
+const setsText = (e: SessionEntry) => `${e.sets.map((x) => `${x.side ? `${x.side} ` : ''}${x.actual}`).join(', ')}${e.kind === 'hold' ? ' s' : ''}`;
+
+const titleOf = (s: Session) => skillById(s.skillId)?.name ?? s.routineName ?? s.entries[0]?.name ?? 'Practice';
+
+/** Rows shown before "See all". */
+const FEW = 10;
 
 export function Log() {
-  const sessions = useLive(() => db.sessions.orderBy('startedAt').reverse().toArray(), []);
+  const data = useLive(async () => {
+    const [sessions, skills] = await Promise.all([db.sessions.orderBy('startedAt').reverse().toArray(), getSkills()]);
+    return { sessions, climbed: rungsClimbed(skills) };
+  }, []);
   const [open, setOpen] = useState<string | null>(null);
-  const [allBests, setAllBests] = useState(false);
+  const [all, setAll] = useState(false);
   const [deleting, setDeleting] = useState<Session | null>(null);
 
-  if (!sessions) return null;
+  if (!data) return null;
+  const { sessions, climbed } = data;
   if (sessions.length === 0) {
     return (
       <Page title="Log" foot="tabs">
-        <Empty title="No workouts yet" text="Finish a routine and save it. Your streak and bests start here.">
+        <Empty title="Nothing here yet" text="Practice a skill and save it. Your climbs and bests start here.">
           <button className="plank" onClick={() => go('/')}>
-            Pick a routine
+            Choose a skill
           </button>
         </Empty>
       </Page>
@@ -68,53 +77,46 @@ export function Log() {
   }
 
   const now = Date.now();
-  const streak = weekStreak(sessions, now);
   const top = bests(sessions);
   return (
     <Page title="Log" foot="tabs">
       <div className="fact">
         <div>
-          <b className="streak">{streak}</b>
-          <span>week{streak === 1 ? '' : 's'} in a row</span>
+          <b>{climbed}</b>
+          <span>rung{climbed === 1 ? '' : 's'} climbed</span>
         </div>
-        <WeekStacks weeks={perWeek(sessions, now)} />
+        <div className="weeks-box">
+          <span>practices a week</span>
+          <WeekStacks weeks={perWeek(sessions, now)} />
+        </div>
       </div>
-      {top.length > 0 && (
-        <>
-          <Rung />
-          <div className="grp">
-            <h2 className="disp">Bests</h2>
-            {top.length > 3 && (
-              <button className="txt" aria-expanded={allBests} onClick={() => setAllBests(!allBests)}>
-                {allBests ? 'See fewer' : 'See all'}
-              </button>
-            )}
-          </div>
-          <ul>
-            {top.slice(0, allBests ? undefined : 3).map((b) => (
-              <li key={b.exerciseId + b.kind} className="li">
-                <b>{b.name}</b>
-                <span className="v">{amount(b.kind, b.value)}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
       <Rung />
-      <h2 className="disp hist">History</h2>
+      <div className="grp">
+        <h2 className="disp">History</h2>
+        <span className="soft">{monthName(sessions[0].startedAt, now)}</span>
+      </div>
       <ul>
-        {sessions.map((s, i) => {
+        {sessions.slice(0, all ? undefined : FEW).map((s, i) => {
           const isOpen = open === s.id;
           const month = monthName(s.startedAt, now);
+          const one = s.skillId ? s.entries[0] : undefined;
           return (
             <li key={s.id}>
-              {(i === 0 || month !== monthName(sessions[i - 1].startedAt, now)) && <h3 className="soft month">{month}</h3>}
+              {i > 0 && month !== monthName(sessions[i - 1].startedAt, now) && <h3 className="soft month">{month}</h3>}
               <button className="li" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : s.id)}>
                 <span>
-                  <b>{s.routineName}</b>
-                  <small>{dayTime(s.startedAt)}</small>
+                  <b>{titleOf(s)}</b>
+                  <small>
+                    {one ? nb(one.name) : plural(s.entries.length, 'exercise')}, <span className="day">{dayOf(s.startedAt)}</span>
+                  </small>
+                  {s.climbedTo && (
+                    <small className="climbed">
+                      <i />
+                      {s.climbedTo === TOP ? 'Top rung climbed' : `To ${nb(RUNGS.get(s.climbedTo)?.name ?? 'the next rung')}`}
+                    </small>
+                  )}
                 </span>
-                <span className="v">{clock(s.durationSec)}</span>
+                <span className="v">{one ? `${perSet(one.sets).join(', ')}${one.kind === 'hold' ? ' s' : ''}` : clock(s.durationSec)}</span>
                 {isOpen ? Icon.up : Icon.down}
               </button>
               {isOpen && (
@@ -126,9 +128,13 @@ export function Log() {
                         <dd>{setsText(e)}</dd>
                       </div>
                     ))}
+                    <div>
+                      <dt className="soft">At {time(s.startedAt)}</dt>
+                      <dd>took {clock(s.durationSec)}</dd>
+                    </div>
                   </dl>
                   <button className="txt" onClick={() => setDeleting(s)}>
-                    Delete this workout
+                    Delete this one
                   </button>
                 </div>
               )}
@@ -136,10 +142,31 @@ export function Log() {
           );
         })}
       </ul>
+      {sessions.length > FEW && (
+        <button className="txt" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? 'See fewer' : `See all ${sessions.length}`}
+        </button>
+      )}
+      {top.length > 0 && (
+        <>
+          <Rung />
+          <div className="grp">
+            <h2 className="disp">Bests</h2>
+          </div>
+          <ul>
+            {top.map((b) => (
+              <li key={b.id} className="li">
+                <b>{b.name}</b>
+                <span className="v">{amount(b.kind, b.value)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {deleting && (
         <Sheet
-          title="Delete workout?"
-          text={`${deleting.routineName}, ${dayTime(deleting.startedAt)}. It leaves your streak and bests too, for good.`}
+          title="Delete it?"
+          text={`${titleOf(deleting)}, ${dayOf(deleting.startedAt)}, ${time(deleting.startedAt)}. It leaves your weeks and bests too, for good. Your ladders stay as they are.`}
           onClose={() => setDeleting(null)}
           actions={[
             { label: 'Delete it', tone: 'hot', onClick: () => void db.sessions.delete(deleting.id).then(() => setDeleting(null)) },

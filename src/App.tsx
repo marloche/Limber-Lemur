@@ -1,19 +1,18 @@
 import { useEffect } from 'react';
+import { skillById } from './content/skills';
 import { db, getPrefs } from './db/db';
 import { useLive } from './db/useLive';
+import { comingSet, currentStep, type SessionState } from './engine/session';
 import { setMuted } from './player/audio';
 import { setVibration } from './player/haptics';
 import { go, useRoute } from './router';
-import { ExerciseDetail } from './screens/ExerciseDetail';
-import { ExerciseForm } from './screens/ExerciseForm';
-import { Library } from './screens/Library';
 import { Log } from './screens/Log';
-import { Player } from './screens/Player';
-import { RoutineEditor } from './screens/RoutineEditor';
-import { Routines } from './screens/Routines';
+import { Practice } from './screens/Practice';
 import { Settings } from './screens/Settings';
+import { Skill } from './screens/Skill';
+import { Skills } from './screens/Skills';
 import type { Theme } from './types';
-import { TabBar } from './ui/TabBar';
+import { TabBar, type Tab } from './ui/TabBar';
 import { UpdateToast } from './ui/UpdateToast';
 
 const THEME_COLOR = { dark: '#0e0b09', light: '#e4eaee' };
@@ -25,27 +24,31 @@ function applyTheme(theme: Theme) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[mode]);
 }
 
-/** A workout waiting to be finished or saved. */
+function whereAt(state: SessionState, sets: number): string {
+  if (state.status === 'finished') return 'Not saved yet';
+  const { type } = currentStep(state);
+  const at = type === 'warm' ? 'the warm-up' : type === 'cool' ? 'the stretches' : `set ${comingSet(state)?.set ?? sets} of ${sets}`;
+  return `${state.status === 'paused' ? 'Paused at' : 'At'} ${at}`;
+}
+
+/** A practice waiting to be finished or saved. */
 function ResumeStrip() {
   const active = useLive(() => db.active.get('current'), []);
   if (!active) return null;
-  const { state } = active;
-  const total = state.steps.filter((s) => s.type === 'work').length;
-  const done = state.results.filter((r) => r !== null).length;
-  const finished = state.status === 'finished';
+  const { plan, state } = active;
   return (
-    <button className="strip" onClick={() => go('play', active.routineId)}>
+    <button className="strip" onClick={() => go('practice')}>
       <span>
-        {finished ? 'Not saved yet' : `${state.status === 'paused' ? 'Paused at set' : 'At set'} ${Math.min(total, done + 1)} of ${total}`}
-        <b>{active.routineName}</b>
+        {whereAt(state, plan.rung.sets)}
+        <b>{skillById(plan.skillId)?.name ?? plan.rung.name}</b>
       </span>
-      <em>{finished ? 'Review' : 'Resume'}</em>
+      <em>{state.status === 'finished' ? 'Review' : 'Resume'}</em>
     </button>
   );
 }
 
 export function App() {
-  const [page = 'routines', id = ''] = useRoute();
+  const [page = 'skills', id = ''] = useRoute();
   const prefs = useLive(() => getPrefs(), []);
 
   useEffect(() => {
@@ -65,42 +68,31 @@ export function App() {
   }, [page, id]);
 
   let screen;
-  let tab: string | null = page;
+  let tab: Tab | null = null;
   switch (page) {
-    case 'play':
-      screen = <Player key={id} routineId={id} />;
-      tab = null;
+    case 'practice':
+      screen = <Practice />;
       break;
-    case 'edit':
-      screen = <RoutineEditor key={id} id={id} />;
-      tab = null;
-      break;
-    case 'edit-exercise':
-      screen = <ExerciseForm key={id} id={id} onBack={() => (id === 'new' ? go('library') : go('exercise', id))} onDone={(ex) => (ex ? go('exercise', ex.id) : go('library'))} />;
-      tab = null;
-      break;
-    case 'library':
-      screen = <Library />;
-      break;
-    case 'exercise':
-      screen = <ExerciseDetail id={id} />;
-      tab = 'library';
+    case 'skill':
+      screen = <Skill key={id} id={id} />;
       break;
     case 'log':
       screen = <Log />;
+      tab = 'log';
       break;
     case 'settings':
       screen = <Settings />;
+      tab = 'settings';
       break;
     default:
-      screen = <Routines />;
-      tab = 'routines';
+      screen = <Skills />;
+      tab = 'skills';
   }
 
   return (
     <>
       {screen}
-      {tab === 'routines' && <ResumeStrip />}
+      {tab === 'skills' && <ResumeStrip />}
       {tab && <TabBar current={tab} />}
       <UpdateToast hidden={!tab} />
     </>

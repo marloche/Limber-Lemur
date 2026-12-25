@@ -68,6 +68,15 @@ export function scheduleCountdown(endsAt: number): void {
   }
 }
 
+/** Two rising notes the moment a hold reaches its goal, for when I can't see the screen. */
+export function scheduleGoal(at: number): void {
+  cancelScheduled();
+  if (muted || !ctx) return;
+  const wait = (at - Date.now()) / 1000;
+  if (wait < 0) return;
+  for (const osc of [tone(880, 0.16, wait), tone(1320, 0.3, wait + 0.16)]) if (osc) scheduled.push(osc);
+}
+
 /** A step just started: higher for work, lower for rest. */
 export function transitionBeep(kind: 'work' | 'rest'): void {
   if (muted) return;

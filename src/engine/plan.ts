@@ -1,83 +1,52 @@
-import type { Category, Exercise, Kind, Routine, Side } from '../types';
+import type { Move, Rung, Skill } from '../content/skills';
+import type { Kind, Side } from '../types';
 
-/** One routine item with everything the player needs, copied so a session doesn't change if the library does. */
-export interface PlanItem {
-  exerciseId: string;
-  name: string;
-  cue: string;
-  category: Category;
-  kind: Kind;
-  sets: number;
-  /** Reps for `reps`, seconds for `hold`. */
-  target: number;
+/** One practice: a rung with its warm-up and stretches. Copied, so it doesn't change if I edit the goal halfway. */
+export interface Plan {
+  skillId: string;
+  rung: Rung;
   restSec: number;
-  perSide: boolean;
+  warm: Move[];
+  cool: Move[];
 }
 
 export type Step =
-  | { type: 'lead'; sec: number }
-  | { type: 'work'; item: number; set: number; side?: Side; kind: Kind; target: number }
-  | { type: 'switch'; item: number; sec: number }
-  | { type: 'rest'; item: number; sec: number };
+  /** Timed warm-up or stretch; `i` is its place in the plan's list. */
+  | { type: 'warm'; i: number; sec: number }
+  | { type: 'cool'; i: number; sec: number }
+  /** Time to get into position before a hold. */
+  | { type: 'lead'; set: number; side?: Side; sec: number }
+  /** Reps wait for a tap. Holds count up until I come down. */
+  | { type: 'work'; set: number; side?: Side; kind: Kind; goal: number }
+  | { type: 'rest'; sec: number };
 
-export interface PlanOptions {
-  leadSec?: number;
-  switchSec?: number;
-}
+export type WorkStep = Extract<Step, { type: 'work' }>;
 
 export const LEAD_SEC = 5;
-export const SWITCH_SEC = 5;
+/** Between the left and the right side, or the normal rest when that is shorter. */
+export const SIDE_REST_SEC = 20;
 
-/** Turns a routine into the player's items. Items whose exercise was deleted are dropped. */
-export function toPlanItems(routine: Routine, exercises: Map<string, Exercise>): PlanItem[] {
-  const out: PlanItem[] = [];
-  for (const it of routine.items) {
-    const ex = exercises.get(it.exerciseId);
-    if (!ex) continue;
-    const target = ex.kind === 'hold' ? (it.holdSec ?? ex.defaultSec ?? 30) : (it.reps ?? ex.defaultReps ?? 10);
-    out.push({
-      exerciseId: ex.id,
-      name: ex.name,
-      cue: ex.cue,
-      category: ex.category,
-      kind: ex.kind,
-      sets: Math.max(1, it.sets),
-      target: Math.max(1, target),
-      restSec: Math.max(0, it.restSec),
-      perSide: it.perSide,
-    });
-  }
-  return out;
+export interface PlanOptions {
+  restSec: number;
+  warmUp: boolean;
+  stretch: boolean;
 }
 
-/**
- * Flattens items into the steps the player walks through:
- * lead-in, then per item and set: work (left, switch, right when per-side), then rest.
- * No rest after the very last set of the routine.
- */
-export function buildSteps(items: PlanItem[], opts: PlanOptions = {}): Step[] {
-  const leadSec = opts.leadSec ?? LEAD_SEC;
-  const switchSec = opts.switchSec ?? SWITCH_SEC;
-  const steps: Step[] = [];
-  if (leadSec > 0) steps.push({ type: 'lead', sec: leadSec });
-  items.forEach((it, i) => {
-    for (let set = 1; set <= it.sets; set++) {
-      const sides: (Side | undefined)[] = it.perSide ? ['L', 'R'] : [undefined];
-      sides.forEach((side, j) => {
-        steps.push({ type: 'work', item: i, set, side, kind: it.kind, target: it.target });
-        if (it.perSide && j === 0 && switchSec > 0) steps.push({ type: 'switch', item: i, sec: switchSec });
-      });
-      const last = i === items.length - 1 && set === it.sets;
-      if (!last && it.restSec > 0) steps.push({ type: 'rest', item: i, sec: it.restSec });
+export function makePlan(skill: Skill, rung: Rung, o: PlanOptions): Plan {
+  return { skillId: skill.id, rung, restSec: o.restSec, warm: o.warmUp ? skill.warm : [], cool: o.stretch ? skill.cool : [] };
+}
+
+/** Warm-up, then every set with rests between them (left then right when it's one side at a time), then stretches. */
+export function buildSteps({ rung, restSec, warm, cool }: Plan): Step[] {
+  const steps: Step[] = warm.map((m, i) => ({ type: 'warm', i, sec: m.sec }));
+  const sides: (Side | undefined)[] = rung.each ? ['L', 'R'] : [undefined];
+  for (let set = 1; set <= rung.sets; set++) {
+    for (const side of sides) {
+      const sec = side === 'R' ? Math.min(SIDE_REST_SEC, restSec) : restSec;
+      if ((set > 1 || side === 'R') && sec > 0) steps.push({ type: 'rest', sec });
+      if (rung.kind === 'hold') steps.push({ type: 'lead', set, side, sec: LEAD_SEC });
+      steps.push({ type: 'work', set, side, kind: rung.kind, goal: rung.goal });
     }
-  });
-  return steps;
-}
-
-/** Rough length in seconds; a rep counts as 3 s. */
-export function estimateSec(items: PlanItem[], opts: PlanOptions = {}): number {
-  return buildSteps(items, opts).reduce((sum, s) => {
-    if (s.type === 'work') return sum + (s.kind === 'hold' ? s.target : s.target * 3);
-    return sum + s.sec;
-  }, 0);
+  }
+  return [...steps, ...cool.map((m, i): Step => ({ type: 'cool', i, sec: m.sec }))];
 }

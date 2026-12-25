@@ -256,15 +256,6 @@ h3.disp {
   min-width: 0;
   font-size: min(2.65rem, 12vw, 56px);
 }
-.board[data-back] {
-  padding-left: 22px;
-}
-.board[data-back]::before {
-  display: none;
-}
-.board[data-back] h1 {
-  font-size: min(1.88rem, 9vw, 44px);
-}
 .board :focus-visible {
   outline-color: var(--burn);
   outline-offset: -4px;
@@ -425,7 +416,7 @@ body:has(.strip) [data-foot='tabs'] .body {
   bottom: 0;
   z-index: 4;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   padding: 13px 4px var(--mat-foot);
   background: linear-gradient(var(--mat-top) 9px, #4a78ea 9px 14px, var(--mat) 14px);
   clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 9px, 100% 100%, 0 100%, 0 9px);
@@ -572,21 +563,12 @@ kbd {
   line-height: 1;
   background: radial-gradient(circle at 38% 32%, var(--w1), var(--w2) 55%, #a26d38) content-box;
 }
-.pegs output,
-.pegs input {
+.pegs output {
   width: 62px;
   text-align: center;
   font-weight: 700;
   font-size: 1.15rem;
   font-variant-numeric: tabular-nums;
-}
-.pegs input {
-  height: 44px;
-  border-bottom: 3px solid var(--line);
-  appearance: textfield;
-}
-.pegs input::-webkit-inner-spin-button {
-  display: none;
 }
 
 .sw {
@@ -641,127 +623,8 @@ kbd {
   background: linear-gradient(var(--mat-top) 7px, var(--mat) 7px);
 }
 
-.field,
-.field-name {
-  display: block;
-  margin-top: 14px;
-  font-size: 0.92rem;
-  color: var(--soft);
-}
-.field input,
-.field textarea {
-  display: block;
-  width: 100%;
-  min-height: 46px;
-  padding: 6px 0;
-  color: var(--text);
-  font-size: 1.06rem;
-  font-weight: 600;
-  border-bottom: 3px solid var(--soft);
-  resize: none;
-}
-.field + .rung {
-  margin-top: 16px;
-}
-input::placeholder,
-textarea::placeholder {
-  color: var(--soft);
-  opacity: 1;
-  font-weight: 400;
-}
-
-.pick {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  color: var(--text);
-  font-weight: 700;
-  border-bottom: 2px solid var(--soft);
-}
-.pick select {
-  appearance: none;
-  min-height: 44px;
-  max-width: 100%;
-  padding-right: 28px;
-  text-overflow: ellipsis;
-}
-.pick select::first-letter {
-  text-transform: uppercase;
-}
-.pick option {
-  color: var(--text);
-  background: var(--wall);
-}
-.pick svg {
-  position: absolute;
-  right: 0;
-  width: 20px;
-  pointer-events: none;
-}
-.field .pick {
-  display: flex;
-}
-.field .pick select {
-  width: 100%;
-}
-
-.line-up {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  margin: 12px -12px 6px;
-}
-.line-up .rung {
-  position: absolute;
-  top: 46px;
-  left: -22px;
-  right: -22px;
-  margin: 0;
-}
-.line-up button {
-  display: grid;
-  justify-items: center;
-  gap: 14px;
-  min-height: 84px;
-  font-size: min(0.77rem, 3.6vw);
-  font-weight: 600;
-}
-.line-up [data-off] .fig {
-  opacity: 0.45;
-}
-.line-up [data-off] {
-  color: var(--soft);
-}
-.line-up [aria-pressed='true'] span {
-  text-decoration: underline;
-  text-decoration-thickness: 3px;
-  text-underline-offset: 4px;
-}
 .fig {
   overflow: visible;
-}
-
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 18px;
-}
-.tags button {
-  min-height: 44px;
-  min-width: 44px;
-  text-align: left;
-  color: var(--soft);
-}
-.tags button::first-letter {
-  text-transform: uppercase;
-}
-.tags [aria-pressed='true'] {
-  color: var(--text);
-  font-weight: 800;
-  text-decoration: underline;
-  text-decoration-thickness: 3px;
-  text-underline-offset: 5px;
 }
 
 /* ---------- question sheet ---------- */
@@ -811,184 +674,299 @@ textarea::placeholder {
   min-height: calc(72px + var(--mat-foot));
   padding-bottom: var(--mat-foot);
 }
-
-/* ---------- routines ---------- */
-
-.rt {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: 85px;
-  padding: 10px 84px 8px 0;
-  text-align: left;
-}
-.rt .disp {
-  display: block;
-  font-size: 1.7rem;
-  margin-bottom: 3px;
-}
-.rt .soft {
-  font-size: 0.94rem;
-}
-.rt-fig {
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-}
-.rt-fig[data-hang] {
-  bottom: auto;
-  top: -12px;
-}
-li:first-child .rt-fig[data-hang] {
-  top: -4px;
-}
-
-/* ---------- library, exercise ---------- */
-
-.find {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  border-bottom: 3px solid var(--soft);
-}
-.find input {
-  flex: 1;
-  min-width: 0;
-  height: 48px;
-  outline: 0;
-  appearance: none;
-}
-.find:focus-within {
-  border-color: var(--text);
-}
-.find-row {
+.sheet-art {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 48px;
-  font-size: 0.94rem;
+  gap: 14px;
+}
+.goal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 50px;
+  border-top: 1.5px solid var(--line);
+}
+.sheet-say > :first-child + .goal {
+  margin-top: 12px;
 }
 
-.ex-top {
+/* ---------- skills: every bay between the uprights is a small ladder ---------- */
+
+.gear {
+  padding: 14px 0 10px;
+}
+.bays {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 15px;
+  margin: 0 -13px;
+}
+.bays::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto;
+  left: calc(50% - 7.5px);
+  width: 15px;
+  background: var(--wood-up);
+}
+.bay {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  padding: 10px 0;
+  text-align: left;
+}
+.bay .fig {
+  position: relative;
+  z-index: 1;
+  margin: 0 auto -2px;
+}
+.bay i {
+  height: 9px;
+  margin: 0 -5px 6px;
+  border-radius: 5px;
+  background: var(--dim);
+}
+.bay i.lit {
+  background: var(--wood);
+}
+.bay-say {
+  min-height: 4rem;
+  padding: 2px 8px 0 10px;
+}
+.bay-say .disp {
+  display: block;
+  font-size: min(1.47rem, 6.6vw);
+  white-space: nowrap;
+}
+.bay-say [data-long] {
+  font-size: min(1.35rem, 6.1vw);
+  white-space: normal;
+}
+.bay-say .soft {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.92rem;
+  line-height: 1.3;
+}
+
+/* ---------- the ladder ---------- */
+
+/*
+ * Everything on it is placed with --k (which rung) and --g (the gap), so nothing has to be measured in script.
+ * --base is the room under the first rung, --head the room over the top one, --n the number of gaps.
+ */
+.ladder {
+  --base: 56px;
+  --head: 52px;
+  --max: 104px;
+  --w: 124px;
+  --g: min(var(--max), calc((100% - var(--base) - var(--head)) / var(--n)));
+  position: relative;
+  height: 100%;
+}
+.ladder-bars {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--w);
+}
+.ladder-bars > * {
+  position: absolute;
+}
+.post {
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: calc(var(--base) + var(--n) * var(--g) + 34px);
+  background:
+    var(--dim-up) left / 13px 100% no-repeat,
+    var(--dim-up) right / 13px 100% no-repeat;
+}
+.post.lit {
+  background:
+    var(--wood-up) left / 13px 100% no-repeat,
+    var(--wood-up) right / 13px 100% no-repeat;
+}
+.post.lit:not(.all) {
+  height: max(0px, calc(var(--base) + var(--k) * var(--g) - 20px));
+}
+.step,
+.mark {
+  left: 0;
+  right: 0;
+  bottom: calc(var(--base) + var(--k) * var(--g));
+  height: 12px;
+  margin-bottom: -6px;
+  border-radius: 6px;
+  background: var(--dim);
+}
+.step.lit {
+  background: var(--wood);
+}
+.mark {
+  height: 15px;
+  margin-bottom: -7.5px;
+  border-radius: 0;
+  background: linear-gradient(90deg, var(--tape) 22px, transparent 22px calc(100% - 22px), var(--tape) calc(100% - 22px));
+}
+.climber {
+  left: calc(50% - 50px);
+  bottom: calc(var(--base) + var(--k) * var(--g) - 117px);
+  transform-origin: 50% 13px;
+}
+.grounded {
+  left: calc(50% - 55px);
+  bottom: -6px;
+}
+.label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  text-align: left;
+  line-height: 1.25;
+}
+.label b {
+  font-size: 1.06rem;
+}
+.label span {
+  font-size: 0.94rem;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.label[aria-current] b {
+  font-size: 1.18rem;
+}
+.label[aria-current] span {
+  color: var(--text);
+}
+.label[data-far] b {
+  font-weight: 600;
+  color: var(--soft);
+}
+.labels li,
+p.label {
+  width: auto;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--base) + var(--k) * var(--g));
+  transform: translateY(50%);
+}
+
+/* ---------- one skill ---------- */
+
+.sk {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  max-width: 480px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: calc(var(--safe-top) + 3px) 14px var(--mat-h);
+}
+.sk > .ib {
+  margin: 0 0 -2px -8px;
+}
+.sk-head {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  height: 108px;
+  gap: 8px;
+  padding: 0 6px;
 }
-.ex-top > .soft {
-  padding-bottom: 12px;
+.sk-head h1 {
+  font-size: min(2.53rem, 11.5vw);
+  line-height: 0.92;
 }
-.ex-top .fig {
-  position: relative;
-  z-index: 2;
-  margin-bottom: -9px;
+.sk-head .fig {
+  margin-top: -40px;
 }
-.body .ex-name {
-  margin: 16px 0 8px;
-  font-size: 2.4rem;
+.sk .ladder {
+  flex: 1;
+  height: auto;
+  min-height: calc(var(--base) + var(--head) + var(--n) * var(--row, 3.3rem));
+  margin-top: 16px;
 }
-.ex-cue {
-  margin-bottom: 10px;
+/* Small phones and large text: names take two lines, so the rungs move apart and the page scrolls. */
+@container (max-width: 20rem) {
+  .sk .ladder {
+    --row: 4.4rem;
+  }
+}
+.sk .climber {
+  transform: scale(1.15);
+}
+.labels {
+  position: absolute;
+  inset: 0 -4px 0 144px;
+}
+.sk[data-new] {
+  padding-bottom: 0;
+}
+.sk[data-new] .ladder {
+  --base: calc(194px + var(--safe-bottom));
+}
+.sk[data-new] .grounded {
+  bottom: calc(60px + var(--safe-bottom));
+}
+.sk-ask {
+  position: fixed;
+  z-index: 5;
+  left: calc(var(--side) + 14px);
+  right: calc(var(--side) + 14px);
+  bottom: calc(var(--safe-bottom) + 10px);
+  margin: 0;
+  padding: 16px 20px;
   font-size: 1.06rem;
 }
-.box {
-  width: 196px;
-  max-width: 90%;
-  height: 20px;
-  margin: 0 auto 3px;
-  border-radius: 12px 12px 2px 2px;
-  background: linear-gradient(#9b5a3a, #6d3820);
+.tick {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 2px;
+  border: 3px solid #fff;
+  border-radius: 4px;
 }
-.tiers li {
-  display: flex;
-  justify-content: center;
-}
-.tier {
-  min-height: 52px;
-  margin-bottom: 3px;
-  padding: 4px 14px;
-  font-weight: 700;
-  background: var(--dim);
-  clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 100%, 0 100%);
-}
-.tier[aria-current] {
-  color: var(--burn);
-  background: var(--wood-face);
-}
-.tier:focus-visible {
-  outline-offset: -5px;
-}
-
-/* ---------- routine editor ---------- */
-
-.ed-empty {
-  padding: 18px 0 6px;
-}
-.ed-row {
-  display: flex;
-  align-items: center;
-  min-height: 62px;
-}
-.ed-name {
-  flex: 1;
-  min-width: 0;
-  min-height: 56px;
-  text-align: left;
-}
-.ed-name small {
-  display: block;
-  font-size: 0.89rem;
-  color: var(--soft);
-}
-.ed-open {
-  padding-bottom: 8px;
-}
-.ed-open > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 48px;
-}
-li + li .ed-row {
-  margin-top: 2px;
-}
-.ed-empty + ul + .plank,
-ul + .plank {
-  margin-top: 16px;
+[aria-checked='true'] > .tick {
+  color: var(--red);
+  background: #fff;
 }
 
 /* ---------- log ---------- */
 
 .fact {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 24px;
   margin: 14px 0;
 }
 .fact > div > b {
   display: block;
-  font-size: 1.76rem;
-  line-height: 1.1;
+  font-size: 3.75rem;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
 }
 .fact > div > span {
+  display: block;
   font-size: 0.92rem;
+  line-height: 1.45;
   color: var(--soft);
 }
-.fact .streak {
-  font-size: 3.75rem;
-  line-height: 1;
-}
-.weeks {
+.fact .weeks-box {
   flex: 1;
-  min-width: 170px;
   max-width: 240px;
   margin-left: auto;
+}
+.weeks-box > span {
+  text-align: right;
 }
 .weeks text {
   font-size: 13.5px;
@@ -999,16 +977,31 @@ ul + .plank {
   font-weight: 700;
   fill: var(--text);
 }
-ul + .rung {
+ul + .rung,
+.txt + .rung {
   margin-top: 8px;
-}
-.hist {
-  padding-top: 20px;
 }
 .month {
   padding: 8px 0 6px;
   font-size: 0.94rem;
   font-weight: 400;
+}
+.day {
+  white-space: nowrap;
+}
+.li .climbed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  font-weight: 600;
+}
+.climbed i {
+  width: 22px;
+  height: 8px;
+  flex: none;
+  border-radius: 4px;
+  background: var(--wood);
 }
 .log-open {
   padding-bottom: 8px;
@@ -1043,45 +1036,48 @@ ul + .rung {
   font-size: 0.92rem;
 }
 
-/* ---------- summary ---------- */
+/* ---------- practice done ---------- */
 
-.done {
-  margin-bottom: 0;
-  align-items: flex-end;
-  min-height: 60px;
-}
-.done > div {
-  padding-bottom: 8px;
-}
-.done .fig {
-  position: relative;
-  z-index: 2;
-  margin: 0 0 -5px auto;
-}
-.sum-tip {
+.did {
   padding: 12px 0 8px;
-  font-size: 0.94rem;
 }
-.sum-ex {
-  padding: 9px 0 12px;
-  border-top: 1.5px solid var(--line);
+.did > b {
+  font-size: 1.18rem;
 }
-.sum-ex > .soft {
+.did > .soft {
+  font-size: 0.97rem;
+}
+.did > .tip {
+  margin-top: 10px;
   font-size: 0.92rem;
 }
 .sets {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 6px;
+  margin-top: 8px;
 }
-.sets button {
+.sets > button,
+.sets > input {
   min-width: 48px;
   height: 48px;
   padding: 0 8px;
   font-size: 1.29rem;
   font-weight: 700;
+  text-align: center;
   font-variant-numeric: tabular-nums;
   border-bottom: 3px solid var(--line);
+}
+.sets > input {
+  width: 52px;
+  padding: 0;
+  appearance: textfield;
+  background: var(--hide);
+  border-color: var(--text);
+}
+.sets > input::-webkit-inner-spin-button {
+  display: none;
 }
 .sets small {
   margin-right: 5px;
@@ -1091,143 +1087,36 @@ ul + .rung {
 .sets [data-less] {
   border-color: var(--red-top);
 }
-.sets [aria-pressed='true'] {
-  border-color: var(--text);
-  background: var(--hide);
+.sets .pegs {
+  margin-left: auto;
 }
-.sum-fix {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 6px;
+.verdict.disp {
+  padding: 16px 0 6px;
+  font-size: 2.24rem;
 }
-
-/* ---------- the ladder ---------- */
-
-/*
- * One rung per set, 33px apart, closer when they wouldn't fit. Everything on it is placed with --k (which rung) and
- * --g (the gap), so nothing has to be measured in script.
- */
-.ladder {
-  --base: 66px;
-  --head: 54px;
-  --w: 100px;
-  --g: min(33px, calc((100% - var(--base) - var(--head)) / var(--n)));
-  position: relative;
-  height: 100%;
+.done-sit {
+  margin-top: 22px;
 }
-.ladder-bars {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--w);
+.done-top {
+  display: grid;
+  justify-items: center;
+  margin-top: 16px;
 }
-.ladder-bars > * {
-  position: absolute;
-}
-.upright {
-  inset: 0 8px;
-  background:
-    var(--dim-up) left / 12px 100% no-repeat,
-    var(--dim-up) right / 12px 100% no-repeat;
-}
-.upright.lit {
-  top: auto;
-  height: calc(var(--base) + var(--k) * var(--g));
-  background:
-    var(--wood-up) left / 12px 100% no-repeat,
-    var(--wood-up) right / 12px 100% no-repeat;
-}
-.step {
-  left: 0;
-  right: 0;
-  bottom: calc(var(--base) + var(--k) * var(--g));
-  height: min(9px, calc(var(--g) * 0.42));
-  margin-bottom: -4px;
-  border-radius: 5px;
-  background: var(--dim);
-}
-.step.lit {
-  background: var(--wood);
-}
-.mark {
-  left: 7px;
-  right: 7px;
-  bottom: calc(var(--base) + var(--k) * var(--g));
-  height: min(8px, calc(var(--g) * 0.36));
-  margin-bottom: -3px;
-  background: linear-gradient(90deg, var(--tape) 14px, transparent 14px calc(100% - 14px), var(--tape) calc(100% - 14px));
-}
-.climber {
-  left: calc(50% - 50px);
-  bottom: calc(var(--base) + var(--k) * var(--g) - 78px);
-  transform-origin: 50% 50px;
-}
-
-/* ---------- before a workout ---------- */
-
-.ready {
-  display: flex;
-  flex-direction: column;
-  max-width: 480px;
-  min-height: 100dvh;
-  margin: 0 auto;
-  padding: calc(var(--safe-top) + 4px) 14px var(--mat-h) 20px;
-}
-.ready-top {
-  display: flex;
-  justify-content: space-between;
-  margin: 0 -8px 0 -14px;
-}
-.ready h1 {
-  font-size: min(2.3rem, 11vw);
-  margin-bottom: 5px;
-}
-.ready > p {
-  font-size: 0.94rem;
-}
-.plan {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  margin: 16px 0 0 -10px;
-}
-.plan .ladder {
-  --base: 54px;
-  --head: 26px;
-  flex: 1;
-  height: auto;
-}
-.plan ol {
-  position: absolute;
-  inset: 0 0 0 116px;
-}
-.plan li {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--base) + var(--k) * var(--g));
-  transform: translateY(50%);
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: min(0.94rem, 20px);
-  line-height: 1.3;
-  font-weight: 600;
-}
-.plan li > :first-child {
-  min-width: 0;
+.done-ladder {
+  height: 240px;
+  margin: 6px -22px -24px -8px;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
-.plan li > .soft {
-  font-weight: 500;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+.done-ladder .ladder {
+  --base: 40px;
+  --head: 40px;
+  --max: 78px;
+}
+.done-ladder .label {
+  left: 144px;
 }
 
-/* ---------- workout: nothing behind the number ---------- */
+/* ---------- practice: nothing behind the number ---------- */
 
 .player {
   position: fixed;
@@ -1236,10 +1125,13 @@ ul + .rung {
 .player-ladder {
   position: absolute;
   inset: 0 auto 0 10px;
-  width: 100px;
+  width: 104px;
 }
 .player-ladder .ladder {
-  --head: calc(var(--safe-top) + 54px);
+  --base: 44px;
+  --head: calc(var(--safe-top) + 103px);
+  --max: 120px;
+  --w: 100%;
 }
 .player-top {
   position: absolute;
@@ -1293,10 +1185,10 @@ ul + .rung {
   opacity: 0.5;
 }
 .bar {
+  position: relative;
   height: 26px;
   margin: 2px 0 8px;
   border-radius: 13px;
-  overflow: hidden;
   background: var(--dim);
 }
 .bar i {
@@ -1306,10 +1198,55 @@ ul + .rung {
   border-radius: 13px;
   background: var(--wood);
 }
+.bar b {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--text);
+}
 .unit {
   font-size: min(1.24rem, 26px);
   font-weight: 600;
   line-height: 1.3;
+}
+.fixit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 14px;
+  font-size: min(0.97rem, 20px);
+  line-height: 1.25;
+}
+.fixit .soft {
+  display: block;
+}
+.fixit output {
+  width: min(62px, 17vw);
+}
+.tally {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 46px));
+  gap: 4px 8px;
+  margin-top: 10px;
+}
+.tally li {
+  height: 44px;
+  display: grid;
+  place-items: center;
+  font-size: min(1.24rem, 24px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 3px solid var(--line);
+}
+.tally [data-hit] {
+  border-color: var(--w2);
+}
+.tally [aria-current] {
+  border-color: var(--text);
 }
 .cue {
   margin-top: 8px;
@@ -1396,10 +1333,10 @@ ul + .rung {
     width: 19%;
   }
   .player-ladder .ladder {
-    --w: 100%;
     --head: 90px;
+    --max: 150px;
   }
-  .climber {
+  .player .climber {
     transform: scale(1.5);
   }
   .player-top {
@@ -1478,7 +1415,7 @@ ul + .rung {
     margin-top: 2px;
     font-size: 15px;
   }
-  .climber {
+  .player .climber {
     transform: none;
   }
 }

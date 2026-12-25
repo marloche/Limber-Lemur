@@ -2,17 +2,18 @@ import { go } from '../router';
 import { TabIcons } from './icons';
 
 const TABS = [
-  { id: 'routines', label: 'Routines', icon: TabIcons.routines },
-  { id: 'library', label: 'Library', icon: TabIcons.library },
+  { id: 'skills', label: 'Skills', icon: TabIcons.skills },
   { id: 'log', label: 'Log', icon: TabIcons.log },
   { id: 'settings', label: 'Settings', icon: TabIcons.settings },
 ] as const;
 
-export function TabBar({ current }: { current: string }) {
+export type Tab = (typeof TABS)[number]['id'];
+
+export function TabBar({ current }: { current: Tab }) {
   return (
     <nav className="tabs" aria-label="Main">
       {TABS.map((t) => (
-        <button key={t.id} aria-current={current === t.id ? 'page' : undefined} onClick={() => go(t.id === 'routines' ? '/' : t.id)}>
+        <button key={t.id} aria-current={current === t.id ? 'page' : undefined} onClick={() => go(t.id === 'skills' ? '/' : t.id)}>
           {t.icon}
           <span>{t.label}</span>
         </button>

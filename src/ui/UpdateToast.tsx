@@ -5,8 +5,8 @@ const HOUR = 60 * 60 * 1000;
 
 /**
  * Registers the service worker and shows "New version ready" when a deploy lands.
- * Reload swaps to the new version; IndexedDB (routines, log, a workout in progress) is untouched.
- * `hidden` keeps it off screens with unsaved work: a workout or an open form.
+ * Reload swaps to the new version; IndexedDB (ladders, log, a practice in progress) is untouched.
+ * `hidden` keeps it off screens with unsaved work: a practice or a ladder.
  * iOS Home Screen apps rarely check for updates by themselves, so it also checks whenever the app comes back.
  */
 export function UpdateToast({ hidden }: { hidden: boolean }) {
