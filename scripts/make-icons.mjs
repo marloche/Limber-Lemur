@@ -1,15 +1,77 @@
-// Writes the app icons (a lemur face on a lime disc) as PNGs and an SVG, using only Node built-ins.
-// Runs before every build, so the icons always match this file.
+// Writes the app icons (the app's lemur doing a chin-up on a rung) as PNGs and an SVG, using only Node built-ins.
+// Runs before every build. The face comes from src/ui/art.ts, so the icon and the app always show the same lemur.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
+import { FACE } from '../src/ui/art.ts';
 
-const BG = [0x0b, 0x0d, 0x10];
-const LIME = [0xc6, 0xf4, 0x32];
-const GREY = [0x9a, 0xa0, 0xa8];
-const DARK = [0x5c, 0x62, 0x6b];
-const WHITE = [0xf4, 0xf6, 0xf8];
-const BLACK = [0x14, 0x16, 0x1a];
-const AMBER = [0xff, 0xb7, 0x03];
+const LIME = '#c6f432';
+const HAND = '#1b1715';
+const KNUCKLE = '#4a443f';
+const WHITE = '#f6f3ee';
+const WOOD = [
+  [0, '#f6d59d'],
+  [0.45, '#dfab69'],
+  [1, '#7d5027'],
+];
+
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const num = (n) => Math.round(n * 100) / 100;
+
+/* ---------- the drawing: polygons in a 100 × 100 box, painted in order ---------- */
+
+const bezier = (a, b, c, d, n = 24) =>
+  Array.from({ length: n + 1 }, (_, i) => {
+    const t = i / n;
+    const u = 1 - t;
+    return [0, 1].map((k) => u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k]);
+  });
+
+/** Flattens a path that uses only M, C, L and Z with absolute coordinates. */
+function flatten(d, place = (p) => p) {
+  const pts = [];
+  for (const [, cmd, args] of d.matchAll(/([MCLZ])([^MCLZ]*)/g)) {
+    const n = (args.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+    if (cmd === 'C') {
+      for (let i = 0; i < n.length; i += 6) pts.push(...bezier(pts.at(-1), n.slice(i, i + 2), n.slice(i + 2, i + 4), n.slice(i + 4, i + 6)).slice(1));
+    } else for (let i = 0; i < n.length; i += 2) pts.push([n[i], n[i + 1]]);
+  }
+  return pts.map(place);
+}
+
+const circle = (cx, cy, r) => Array.from({ length: 48 }, (_, i) => [cx + r * Math.cos((i / 24) * Math.PI), cy + r * Math.sin((i / 24) * Math.PI)]);
+const rect = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+
+function hand(x) {
+  return [
+    { pts: flatten(`M${x - 7.5} 69C${x - 8} 63 ${x + 8} 63 ${x + 7.5} 69L${x + 7.5} 78C${x + 7.5} 83 ${x - 7.5} 83 ${x - 7.5} 78Z`), fill: HAND },
+    ...[-2.5, 2.5].map((dx) => ({ pts: rect(x + dx - 0.55, 75, 1.1, 5), fill: KNUCKLE })),
+  ];
+}
+
+function tail(width, rings) {
+  const line = [...bezier([41, 72], [40, 86], [46, 92.5], [55, 92.5], 60), ...bezier([55, 92.5], [66, 92.5], [71, 85], [64.5, 82.5], 60).slice(1)];
+  const step = (line.length - 1) / rings;
+  const edge = (i, side) => {
+    const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return [line[i][0] - (side * width * (b[1] - a[1])) / len / 2, line[i][1] + (side * width * (b[0] - a[0])) / len / 2];
+  };
+  const bands = Array.from({ length: rings }, (_, k) => {
+    const at = Array.from({ length: Math.round((k + 1) * step) - Math.round(k * step) + 1 }, (_, i) => Math.round(k * step) + i);
+    return { pts: [...at.map((i) => edge(i, 1)), ...at.reverse().map((i) => edge(i, -1))], fill: k % 2 ? HAND : WHITE };
+  });
+  return [{ pts: circle(...line.at(-1), width / 2), fill: WHITE }, ...bands];
+}
+
+const SHAPES = [
+  ...FACE.map((s) => ({ pts: flatten(s.d, ([x, y]) => [14 + x * 0.72, 1.5 + y * 0.72]), fill: s.fill })),
+  ...tail(8.5, 9),
+  { pts: rect(-20, 67, 140, 11), fill: 'wood', y0: 67, y1: 78 },
+  ...hand(15),
+  ...hand(85),
+];
+
+/* ---------- PNG ---------- */
 
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;
@@ -30,63 +92,48 @@ const chunk = (type, data) => {
   return out;
 };
 
-const ell = (x, y, cx, cy, rx, ry) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
-const dist = (x, y, cx, cy) => Math.hypot(x - cx, y - cy);
-
-// Coordinates: the icon spans -0.5..0.5 on both axes, y down.
-function colorAt(x, y) {
-  for (const s of [-1, 1]) {
-    const ex = s * 0.1;
-    const ey = 0.0;
-    const d = dist(x, y, ex, ey);
-    if (d < 0.052) {
-      if (dist(x, y, ex - 0.016, ey - 0.018) < 0.013) return WHITE;
-      if (d < 0.026) return BLACK;
-      return AMBER;
-    }
-  }
-  if (ell(x, y, -0.105, 0.01, 0.088, 0.075) <= 1 || ell(x, y, 0.105, 0.01, 0.088, 0.075) <= 1) return BLACK; // eye patches
-  if (ell(x, y, 0, 0.155, 0.042, 0.03) <= 1) return BLACK; // nose
-  const m = dist(x, y, 0, 0.19);
-  if (y > 0.2 && m > 0.028 && m < 0.042) return BLACK; // smile
-  if (ell(x, y, 0, 0.1, 0.2, 0.155) <= 1) return WHITE; // face
-  if (ell(x, y, 0, 0.03, 0.28, 0.25) <= 1) return GREY; // head
-  for (const s of [-1, 1]) {
-    const d = dist(x, y, s * 0.22, -0.19);
-    if (d < 0.05) return DARK;
-    if (d < 0.095) return GREY;
-  }
-  // ringed tail curling round the lower left, behind the head
-  const r = dist(x, y, 0, 0.04);
-  const ang = Math.atan2(y - 0.04, x);
-  if (r > 0.34 && r < 0.43 && ang > 0.6 && ang < 2.9 && dist(x, y, 0, 0) < 0.455) return Math.floor(ang / 0.24) % 2 ? BLACK : WHITE;
-  if (dist(x, y, 0, 0) < 0.47) return LIME;
-  return BG;
+function wood(t) {
+  const i = t < WOOD[1][0] ? 0 : 1;
+  const [[a, from], [b, to]] = [WOOD[i], WOOD[i + 1]];
+  const k = (t - a) / (b - a);
+  return rgb(from).map((c, j) => c + (rgb(to)[j] - c) * k);
 }
 
 function png(size, scale) {
-  const SS = 4; // 4×4 supersampling for smooth edges
+  const SS = 4; // 4 × 4 samples per pixel for smooth edges
+  const n = size * SS;
+  const px = new Uint8Array(n * n * 3);
+  const paint = (row, x0, x1, c) => {
+    for (let x = Math.max(0, Math.ceil(x0 - 0.5)); x < Math.min(n, x1 - 0.5); x++) px.set(c, (row * n + x) * 3);
+  };
+  const unit = (n / 100) * scale;
+  const off = (n - n * scale) / 2;
+  for (let row = 0; row < n; row++) paint(row, 0, n + 1, rgb(LIME));
+  for (const { pts, fill, y0, y1 } of SHAPES) {
+    const p = pts.map(([x, y]) => [x * unit + off, y * unit + off]);
+    const ys = p.map((q) => q[1]);
+    for (let row = Math.max(0, Math.floor(Math.min(...ys))); row < Math.min(n, Math.max(...ys)); row++) {
+      const y = row + 0.5;
+      const hits = [];
+      p.forEach(([ax, ay], i) => {
+        const [bx, by] = p[(i + 1) % p.length];
+        if (ay <= y !== by <= y) hits.push({ x: ax + ((y - ay) / (by - ay)) * (bx - ax), dir: by > ay ? 1 : -1 });
+      });
+      hits.sort((a, b) => a.x - b.x);
+      const c = fill === 'wood' ? wood(((y - off) / unit - y0) / (y1 - y0)) : rgb(fill);
+      let wind = 0;
+      hits.forEach((h, i) => {
+        wind += h.dir;
+        if (wind) paint(row, h.x, hits[i + 1].x, c);
+      });
+    }
+  }
   const raw = Buffer.alloc(size * (size * 3 + 1));
-  for (let py = 0; py < size; py++) {
-    raw[py * (size * 3 + 1)] = 0;
-    for (let px = 0; px < size; px++) {
-      let r = 0;
-      let g = 0;
-      let b = 0;
-      for (let sy = 0; sy < SS; sy++) {
-        for (let sx = 0; sx < SS; sx++) {
-          const x = ((px + (sx + 0.5) / SS) / size - 0.5) / scale;
-          const y = ((py + (sy + 0.5) / SS) / size - 0.5) / scale;
-          const c = colorAt(x, y);
-          r += c[0];
-          g += c[1];
-          b += c[2];
-        }
-      }
-      const o = py * (size * 3 + 1) + 1 + px * 3;
-      raw[o] = Math.round(r / SS / SS);
-      raw[o + 1] = Math.round(g / SS / SS);
-      raw[o + 2] = Math.round(b / SS / SS);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size * 3; x++) {
+      let sum = 0;
+      for (let sy = 0; sy < SS; sy++) for (let sx = 0; sx < SS; sx++) sum += px[((y * SS + sy) * n + Math.floor(x / 3) * SS + sx) * 3 + (x % 3)];
+      raw[y * (size * 3 + 1) + 1 + x] = Math.round(sum / SS / SS);
     }
   }
   const ihdr = Buffer.alloc(13);
@@ -102,20 +149,13 @@ function png(size, scale) {
   ]);
 }
 
-const hex = (c) => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-// The favicon: the same lemur, simplified (no tail).
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.5 -0.5 1 1">
-<rect x="-0.5" y="-0.5" width="1" height="1" rx="0.2" fill="${hex(BG)}"/>
-<circle r="0.47" fill="${hex(LIME)}"/>
-<circle cx="-0.22" cy="-0.19" r="0.095" fill="${hex(GREY)}"/><circle cx="0.22" cy="-0.19" r="0.095" fill="${hex(GREY)}"/>
-<circle cx="-0.22" cy="-0.19" r="0.05" fill="${hex(DARK)}"/><circle cx="0.22" cy="-0.19" r="0.05" fill="${hex(DARK)}"/>
-<ellipse cy="0.03" rx="0.28" ry="0.25" fill="${hex(GREY)}"/>
-<ellipse cy="0.1" rx="0.2" ry="0.155" fill="${hex(WHITE)}"/>
-<ellipse cx="-0.105" cy="0.01" rx="0.088" ry="0.075" fill="${hex(BLACK)}"/><ellipse cx="0.105" cy="0.01" rx="0.088" ry="0.075" fill="${hex(BLACK)}"/>
-<circle cx="-0.1" r="0.052" fill="${hex(AMBER)}"/><circle cx="0.1" r="0.052" fill="${hex(AMBER)}"/>
-<circle cx="-0.1" r="0.026" fill="${hex(BLACK)}"/><circle cx="0.1" r="0.026" fill="${hex(BLACK)}"/>
-<ellipse cy="0.155" rx="0.042" ry="0.03" fill="${hex(BLACK)}"/>
-</svg>
+/* ---------- output ---------- */
+
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs><linearGradient id="w" x2="0" y2="1">${WOOD.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient><clipPath id="c"><rect width="100" height="100" rx="20"/></clipPath></defs>
+<g clip-path="url(#c)"><rect width="100" height="100" fill="${LIME}"/>
+${SHAPES.map((s) => `<path d="M${s.pts.map((p) => p.map(num).join(' ')).join('L')}Z" fill="${s.fill === 'wood' ? 'url(#w)' : s.fill}"/>`).join('\n')}
+</g></svg>
 `;
 
 mkdirSync('public/icons', { recursive: true });
