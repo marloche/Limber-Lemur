@@ -3,8 +3,9 @@ import { nb } from '../logic/format';
 import { drawLemur, type DrawOptions } from './draw';
 import { Icon } from './icons';
 import type { PoseId } from './poses';
+import { Branch, Leaves } from './wood';
 
-// The parts every screen is built from: a lemur, a branch, the moon, and the buttons at the bottom.
+// The parts every screen is built from: a lemur, the moon, and the buttons at the bottom.
 
 export function Lemur({ pose, ...options }: { pose: PoseId } & DrawOptions) {
   const { viewBox, inner } = drawLemur(pose, options);
@@ -18,44 +19,22 @@ export const Thumb = ({ pose }: { pose: PoseId }) => (
   </span>
 );
 
-/** Goes across the whole screen. A lemur's feet belong 21px above its bottom edge. */
-export const Branch = () => (
-  <svg className="branch" viewBox="0 0 375 38" preserveAspectRatio="none" aria-hidden="true">
-    <path d="M-10 14C90 4 250 16 390 0L390 20C250 36 90 22 -10 38Z" fill="currentColor" />
-  </svg>
-);
-
-const LEAF = 'M0 0C14 -20 46 -22 66 0C46 18 14 18 0 0Z';
-const BUNCHES: [x: number, y: number, size: number][] = [
-  [-14, 70, 1.9],
-  [-20, 120, 1.5],
-  [40, 34, 1.7],
-  [-10, 20, 2],
+/** Across and down in percent, then the size. The big ones are drawn with four points. */
+const STARS: [x: number, y: number, r: number][] = [
+  [4, 48, 1.6], [96, 45, 2], [3, 76, 1.2], [97, 81, 1.5], [7, 62, 5], [94, 63, 1.1], [14, 88, 1.3], [87, 90, 1.7], [20, 30, 1.5], [80, 26, 4.5],
+  [27, 58, 1], [74, 66, 1], [9, 37, 1], [91, 34, 1.2], [36, 9, 1.3], [62, 6, 1.6], [50, 13, 1], [11, 70, 1], [90, 73, 4],
 ];
-
-const Leaves = () => (
-  <svg className="leaves" viewBox="0 0 160 200" aria-hidden="true">
-    {BUNCHES.map(([x, y, size], i) => (
-      <g key={i} transform={`translate(${x} ${y}) scale(${size})`}>
-        {[-35, 5, 45, 85].map((a, k) => (
-          <path key={a} d={LEAF} transform={`rotate(${a}) scale(.9)`} className={(i + k) % 2 ? 'leaf' : 'leaf dark'} />
-        ))}
-      </g>
-    ))}
-  </svg>
-);
-
-const STARS: [x: number, y: number][] = [
-  [4, 48], [96, 45], [3, 76], [97, 81], [6, 62], [94, 63], [14, 88], [86, 90], [20, 30], [80, 26], [27, 58], [74, 66],
-];
+const FLIES: [x: number, y: number][] = [[8, 82], [92, 56], [15, 66], [85, 80]];
 
 /** The lemur on its branch in front of the moon. It fills whatever height is left. */
 export function Scene({ pose, leaves = true, onClick }: { pose: PoseId; leaves?: boolean; onClick?: () => void }) {
   return (
     <div className="scene moonlit" aria-hidden="true" onClick={onClick}>
       <svg className="stars">
-        {STARS.map(([x, y]) => (
-          <circle key={x} cx={`${x}%`} cy={`${y}%`} r="2" />
+        {STARS.map(([x, y, r], i) => (
+          <svg key={i} x={`${x}%`} y={`${y}%`} overflow="visible" className={i % 3 ? undefined : 'twinkle'}>
+            {r < 3 ? <circle r={r} /> : <path d="M0 -1Q.12 -.12 1 0Q.12 .12 0 1Q-.12 .12 -1 0Q-.12 -.12 0 -1Z" transform={`scale(${r * 1.3})`} />}
+          </svg>
         ))}
       </svg>
       <i className="moon" />
@@ -65,7 +44,10 @@ export function Scene({ pose, leaves = true, onClick }: { pose: PoseId; leaves?:
           <Leaves />
         </>
       )}
-      <Branch />
+      {FLIES.map(([x, y]) => (
+        <i key={x} className="fly" style={{ left: `${x}%`, top: `${y}%` }} />
+      ))}
+      <Branch leafy />
       <div className="figure">
         <Lemur pose={pose} gearWidth={4} />
       </div>

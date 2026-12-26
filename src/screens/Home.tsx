@@ -8,8 +8,9 @@ import { suggest, type Pick } from '../logic/pick';
 import { go } from '../router';
 import { Icon } from '../ui/icons';
 import { InstallHint } from '../ui/InstallHint';
-import { Branch, Foot, Lemur, Scene } from '../ui/parts';
+import { Foot, Lemur, Scene } from '../ui/parts';
 import { TabBar } from '../ui/TabBar';
+import { Branch } from '../ui/wood';
 import { setList } from './lists';
 import { resumeLabel, useStart } from './useStart';
 

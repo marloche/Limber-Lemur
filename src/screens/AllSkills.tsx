@@ -6,17 +6,21 @@ import { nb, plural } from '../logic/format';
 import { placeOn } from '../logic/ladder';
 import { go } from '../router';
 import { Lemur, Top } from '../ui/parts';
+import { Twig } from '../ui/wood';
 import { setList } from './lists';
 
 /** Where I was in the list, for when I come back from a skill. */
 let scrolled = 0;
 
-function Perch({ skill, place }: { skill: Skill; place: number }) {
+/** Thinner from left to right: three perches make one branch. */
+const THICK = [13, 11.5, 9.5, 7];
+
+function Perch({ skill, place, i, last }: { skill: Skill; place: number; i: number; last: boolean }) {
   const n = skill.rungs.length;
   return (
     <button className="perch" onClick={() => go('skill', skill.id)}>
       <Lemur pose={skill.rungs[n - 1].pose} />
-      <i />
+      <Twig from={THICK[i % 3]} to={THICK[(i % 3) + 1]} tip={last || i % 3 === 2} seed={i} />
       <b>{nb(skill.name)}</b>
       <small>{place < 0 ? plural(n, 'step') : place >= n ? 'Done' : `Step ${place + 1} of ${n}`}</small>
     </button>
@@ -58,8 +62,8 @@ export function AllSkills() {
               {l.name}
             </h2>
             <div className="perches">
-              {SKILLS.filter((s) => s.level === l.level).map((s) => (
-                <Perch key={s.id} skill={s} place={placeOn(s, rows.get(s.id))} />
+              {SKILLS.filter((s) => s.level === l.level).map((s, i, all) => (
+                <Perch key={s.id} skill={s} i={i} last={i === all.length - 1} place={placeOn(s, rows.get(s.id))} />
               ))}
             </div>
           </section>

@@ -56,6 +56,7 @@ Every cache and storage name starts with `limber-lemur` because other apps share
 - `src/logic/`: places and goals, Pick for me, bests, formatting
 - `src/screens/`, `src/ui/`: the screens, and the parts they are built from
 - `src/ui/poses.ts`, `src/ui/draw.ts`: the lemur. A pose is a list of joint angles, and `draw.ts` turns it into an SVG. A new step needs a pose here.
+- `src/ui/wood.tsx`, `src/ui/trunk.svg`, `src/ui/forest.svg`: the branches and leaves, the trunk, and the far trees behind every screen
 
 ## Look
 The theme is **Night tree**: a lemur in front of the moon, and branches to climb. There is one mode only. Colors are in the `:root` block of `src/styles.css`. All text uses Baloo 2 (SIL Open Font License, in `public/fonts/`).

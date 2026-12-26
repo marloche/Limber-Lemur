@@ -6,6 +6,7 @@ import { goalText, low, nb } from '../logic/format';
 import { nextGoal, placeOn, rungsOf } from '../logic/ladder';
 import { go } from '../router';
 import { Check, Foot, Lemur, Stepper, Top } from '../ui/parts';
+import { Twig } from '../ui/wood';
 import { AllSkills } from './AllSkills';
 import { lastList } from './lists';
 import { resumeLabel, useStart } from './useStart';
@@ -117,6 +118,7 @@ function Tree({ skill }: { skill: SkillType }) {
             .map((r, k) => (
               <li key={r.id}>
                 <button className="rung" data-lit={k === lit || undefined} data-later={(place >= 0 && k > place) || undefined} aria-current={k === current ? 'step' : undefined} onClick={() => tap(k)}>
+                  <Twig from={13} to={7} tip seed={k} />
                   <span className={k === lit ? 'pic moonlit' : 'pic'}>
                     <Lemur pose={r.pose} />
                   </span>

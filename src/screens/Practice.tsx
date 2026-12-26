@@ -11,8 +11,9 @@ import { useWakeLock } from '../player/wakeLock';
 import { go } from '../router';
 import type { Side } from '../types';
 import { Icon } from '../ui/icons';
-import { Branch, Foot, Lemur, Sheet, Stepper } from '../ui/parts';
+import { Foot, Lemur, Sheet, Stepper } from '../ui/parts';
 import type { PoseId } from '../ui/poses';
+import { Branch } from '../ui/wood';
 import { Done } from './Done';
 
 /** The practice in progress. Without one there is nothing to show here. */
