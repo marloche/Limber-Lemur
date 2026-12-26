@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { db } from './db/db';
 import './styles.css';
-import { Empty, Page } from './ui/gym';
+import { Foot, Scene } from './ui/parts';
 
 const root = createRoot(document.getElementById('root')!);
 
@@ -20,12 +20,15 @@ db.open()
   .catch((err) => {
     console.error(err);
     root.render(
-      <Page title="Limber-Lemur" foot="none">
-        <Empty title="Can't open storage" text="Private browsing blocks it. Open the app in a normal window or from your Home Screen.">
-          <button className="plank" onClick={() => location.reload()}>
-            Try again
-          </button>
-        </Empty>
-      </Page>,
+      <div className="app">
+        <main className="scroll">
+          <Scene pose="sit" />
+          <div className="say">
+            <h1 className="h1">Can't open storage</h1>
+            <p>Private browsing blocks it. Open the app in a normal window or from your Home Screen.</p>
+          </div>
+        </main>
+        <Foot main="Try again" onMain={() => location.reload()} />
+      </div>,
     );
   });

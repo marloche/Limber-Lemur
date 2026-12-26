@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amount, clock, goalText, nextRest } from './format';
+import { amount, clock, goalText, low, nextRest } from './format';
 
 describe('format', () => {
   it('clock', () => {
@@ -14,8 +14,13 @@ describe('format', () => {
     expect(amount('hold', 30)).toBe('30 s');
   });
   it('goal', () => {
-    expect(goalText({ kind: 'hold', sets: 3, goal: 30 })).toBe('3 × 30 s');
-    expect(goalText({ kind: 'reps', sets: 3, goal: 6, each: 'leg' })).toBe('3 × 6 a side');
+    expect(goalText({ kind: 'hold', sets: 3, goal: 30 })).toBe('3\u00a0×\u00a030\u00a0s');
+    expect(goalText({ kind: 'reps', sets: 3, goal: 6, each: 'leg' })).toBe('3\u00a0×\u00a06 each leg');
+  });
+  it('lowers a name for the middle of a sentence, but not L-sit', () => {
+    expect(low('Pull-up')).toBe('pull-up');
+    expect(low('L-sit')).toBe('L-sit');
+    expect(low('90-degree push-up')).toBe('90-degree push-up');
   });
   it('rest steps up and down through the same numbers', () => {
     const up = [20];

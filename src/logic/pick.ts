@@ -1,5 +1,6 @@
 import { SKILLS, type Group, type Skill } from '../content/skills';
 import type { Session, SkillRow } from '../types';
+import { low } from './format';
 import { placeOn } from './ladder';
 
 export interface Pick {
@@ -8,10 +9,10 @@ export interface Pick {
 }
 
 const REST: Record<Group, string> = {
-  pull: 'your back gets a rest',
-  push: 'your shoulders get a rest',
-  legs: 'your legs get a rest',
-  core: 'your abs get a rest',
+  pull: 'your back',
+  push: 'your shoulders',
+  legs: 'your legs',
+  core: 'your abs',
 };
 
 /** Calendar days from `then` to `now`. */
@@ -22,7 +23,7 @@ export function daysAgo(then: number, now: number): number {
 
 /**
  * Every skill in the order I'd suggest it: first the ones that work something other than today's and yesterday's
- * practice, then unfinished ladders, then ones I've started, then the longest since I last did it.
+ * practice, then unfinished skills, then ones I've started, then the longest since I last did it.
  */
 export function suggest(rows: Map<string, SkillRow>, sessions: Session[], now: number): Pick[] {
   const last = new Map<string, number>();
@@ -43,10 +44,10 @@ export function suggest(rows: Map<string, SkillRow>, sessions: Session[], now: n
   return ranked.map(({ skill, place, at }) => {
     const days = at === undefined ? null : daysAgo(at, now);
     const when = days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
-    const own = days !== null ? `You last practiced it ${when}.` : place >= 0 ? "You're on this ladder but haven't practiced it yet." : "You haven't tried this one yet.";
+    const own = days !== null ? `You last practiced it ${when}.` : place >= 0 ? "You picked a step but haven't practiced it yet." : "You haven't tried this one yet.";
     const before = recent[0];
     if (!before || tired.has(skill.works)) return { skill, why: own };
-    const day = daysAgo(last.get(before.id)!, now) === 0 ? 'Today' : 'Yesterday';
-    return { skill, why: `${own} ${day} was ${before.name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}, so ${REST[before.works]}.` };
+    const day = daysAgo(last.get(before.id)!, now) === 0 ? 'today' : 'yesterday';
+    return { skill, why: `You trained ${low(before.name)} ${day}, so this gives ${REST[before.works]} a rest.` };
   });
 }

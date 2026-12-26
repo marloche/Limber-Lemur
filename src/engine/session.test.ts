@@ -7,9 +7,9 @@ const T0 = 1_700_000_000_000;
 const at = (sec: number) => T0 + sec * 1000;
 const s = (sec: number) => sec * 1000;
 
-const move = (name: string, sec: number): Move => ({ name, sec, cue: '' });
-const reps: Rung = { id: 'r', name: 'Pull-up', kind: 'reps', sets: 2, goal: 8, cue: '' };
-const hold: Rung = { id: 'h', name: 'Dead hang', kind: 'hold', sets: 2, goal: 20, cue: '' };
+const move = (name: string, sec: number): Move => ({ name, pose: 'sit', sec, cue: '' });
+const reps: Rung = { id: 'r', pose: 'sit', name: 'Pull-up', kind: 'reps', sets: 2, goal: 8, cue: '' };
+const hold: Rung = { id: 'h', pose: 'sit', name: 'Dead hang', kind: 'hold', sets: 2, goal: 20, cue: '' };
 const plan = (rung: Rung, p: Partial<Plan> = {}): Plan => ({ skillId: 'x', rung, restSec: 60, warm: [], cool: [], ...p });
 const start = (p: Plan) => startSession(buildSteps(p), T0);
 const run = (st: SessionState, ...actions: Action[]) => actions.reduce(reduce, st);
@@ -64,6 +64,13 @@ describe('holds count up', () => {
       expect(toSets(st)).toEqual([{ target: 20, actual: want }]);
       expect(currentStep(st).type).toBe('rest');
     }
+  });
+  it('skipping while getting into position leaves that hold at 0', () => {
+    const st = reduce(start(plan(hold)), { type: 'skip', now: at(2) });
+    expect(currentStep(st).type).toBe('rest');
+    expect(toSets(st)).toEqual([{ target: 20, actual: 0 }]);
+    const end = reduce(start(plan({ ...hold, sets: 1 })), { type: 'skip', now: at(2) });
+    expect(end.status).toBe('finished');
   });
   it('skip keeps the time too', () => {
     expect(toSets(reduce(up, { type: 'skip', now: at(LEAD_SEC + 9) }))[0].actual).toBe(9);
@@ -144,7 +151,7 @@ describe('pause and resume', () => {
     expect(currentStep(reduce(st, { type: 'tick', now: at(90) })).type).toBe('work');
   });
   it('moving on while paused stays paused', () => {
-    let st = run(start(plan(hold)), { type: 'pause', now: at(2) }, { type: 'skip', now: at(3) });
+    let st = run(start(plan(hold)), { type: 'pause', now: at(2) }, { type: 'done', now: at(3) });
     expect(st.status).toBe('paused');
     expect(upMs(st, at(99))).toBe(0);
     st = run(st, { type: 'skip', now: at(4) });
@@ -165,7 +172,7 @@ describe('back and skip all', () => {
     let st = reduce(start(p), { type: 'skipAll', now: at(3) });
     expect(currentStep(st)).toMatchObject({ type: 'lead', set: 1 });
     expect(reduce(st, { type: 'skipAll', now: at(4) })).toBe(st);
-    for (let k = 0; k < 5; k++) st = reduce(st, { type: 'skip', now: at(5 + k) });
+    for (let k = 0; k < 5; k++) st = reduce(st, { type: 'done', now: at(5 + k) });
     expect(currentStep(st)).toMatchObject({ type: 'cool', i: 0 });
     expect(reduce(st, { type: 'skipAll', now: at(20) }).status).toBe('finished');
   });

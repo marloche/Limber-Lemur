@@ -34,10 +34,18 @@ export function amount(kind: Kind, n: number): string {
   return kind === 'reps' ? `${n} rep${n === 1 ? '' : 's'}` : `${n} s`;
 }
 
-/** "3 × 30 s", "3 × 6 a side" */
+/** "3 × 30 s", "3 × 6 each leg". The numbers never break across lines. */
 export function goalText(r: { kind: Kind; sets: number; goal: number; each?: string }): string {
-  return `${r.sets} × ${r.goal}${r.kind === 'hold' ? ' s' : ''}${r.each ? ' a side' : ''}`;
+  return `${r.sets}\u00a0×\u00a0${r.goal}${r.kind === 'hold' ? '\u00a0s' : ''}${r.each ? ` each ${r.each}` : ''}`;
 }
+
+/** "Dec 20" */
+export function day(ms: number): string {
+  return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+/** "Pull-up" → "pull-up", for the middle of a sentence. "L-sit" stays. */
+export const low = (name: string): string => name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
 
 /** Keeps "Chest-to-bar" on one line: the browser may not break at these hyphens. */
 export const nb = (text: string): string => text.replace(/-/g, '\u2011');

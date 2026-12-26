@@ -44,7 +44,7 @@ export type Action =
   | { type: 'tick'; now: number }
   /** Reps: did the goal. Hold: I'm down, keep the time. Anything else: move on. */
   | { type: 'done'; now: number }
-  /** Reps: record 0. Hold: keep the time. Anything else: move on. */
+  /** Reps: record 0. Hold: keep the time. Getting into position: record 0 for the hold that follows. Anything else: move on. */
   | { type: 'skip'; now: number }
   /** Past the rest of the warm-up, or the rest of the stretches. */
   | { type: 'skipAll'; now: number }
@@ -156,6 +156,7 @@ function catchUp(st: SessionState, now: number): SessionState {
 
 function leaveStep(st: SessionState, now: number, how: 'done' | 'skip'): SessionState {
   const step = currentStep(st);
+  if (step.type === 'lead' && how === 'skip') return enter(record(st, st.index + 1, 0), st.index + 2, now);
   if (step.type !== 'work') return enter(st, st.index + 1, now);
   const value = step.kind === 'hold' ? heldSec(st, now) : how === 'done' ? step.goal : 0;
   return enter(record(st, st.index, value), st.index + 1, now);

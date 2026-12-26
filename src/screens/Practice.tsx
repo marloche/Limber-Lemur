@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { skillById, type Rung } from '../content/skills';
+import { MOVES, RUNGS, type Rung } from '../content/skills';
 import { db, getPrefs, setPrefs, type ActiveRow } from '../db/db';
 import { useLive } from '../db/useLive';
 import type { Plan, Step } from '../engine/plan';
 import { comingSet, currentStep, lastSetIndex, reduce, remainingMs, toSets, upMs, type Action, type SessionState } from '../engine/session';
 import { clock, nb } from '../logic/format';
-import { perSet } from '../logic/ladder';
 import { cancelScheduled, finishChime, scheduleCountdown, scheduleGoal, transitionBeep, unlockAudio } from '../player/audio';
 import { buzz } from '../player/haptics';
 import { useWakeLock } from '../player/wakeLock';
 import { go } from '../router';
 import type { Side } from '../types';
-import { Ladder, Mat, Pegs, Sheet } from '../ui/gym';
 import { Icon } from '../ui/icons';
+import { Branch, Foot, Lemur, Sheet, Stepper } from '../ui/parts';
+import type { PoseId } from '../ui/poses';
 import { Done } from './Done';
 
 /** The practice in progress. Without one there is nothing to show here. */
@@ -29,32 +29,53 @@ export function Practice() {
       left = true;
     };
   }, []);
-  return boot ? <Run boot={boot} /> : <div className="player" />;
+  return boot ? <Run boot={boot} /> : null;
 }
 
 const sideName = (rung: Rung, side: Side) => `${side === 'L' ? 'Left' : 'Right'} ${rung.each}`;
 
+interface Look {
+  pose: PoseId;
+  title: string;
+  sub: string;
+  side?: string;
+  /** Under the number. */
+  unit: string;
+  cue?: string;
+  main: string;
+}
+
 /** Everything a step puts on the screen, apart from the running number. */
-function look(plan: Plan, step: Step, st: SessionState) {
+function look(plan: Plan, step: Step, st: SessionState): Look {
   const { rung } = plan;
+  // Looked up by name, because a practice that was open during an update has no pictures in its plan.
   if (step.type === 'warm' || step.type === 'cool') {
     const list = plan[step.type];
     const move = list[step.i];
-    const after = list[step.i + 1]?.name ?? (step.type === 'warm' ? rung.name : null);
-    return { title: move.name, sub: `${step.type === 'warm' ? 'Warm-up' : 'Stretch'} ${step.i + 1} of ${list.length}`, unit: 'seconds left', cue: move.cue, after };
+    const last = step.type === 'cool' && step.i === list.length - 1;
+    return {
+      pose: MOVES.get(move.name)?.pose ?? 'sit',
+      title: move.name,
+      sub: `${step.type === 'warm' ? 'Warm-up' : 'Stretch'} ${step.i + 1} of ${list.length}`,
+      unit: 'seconds left',
+      cue: move.cue,
+      main: last ? 'Finish' : 'Next',
+    };
   }
   if (step.type === 'rest') {
     const next = comingSet(st)!;
-    return { title: 'Rest', sub: next.side === 'R' ? `Then the ${sideName(rung, 'R').toLowerCase()}` : `Then set ${next.set} of ${rung.sets}`, unit: '' };
+    const other = next.side === 'R' && sideName(rung, 'R').toLowerCase();
+    return { pose: 'sit', title: 'Rest', sub: other ? `Then the ${other}` : `Then set ${next.set} of ${rung.sets}`, unit: 'rest left', main: other ? `Start ${other}` : `Start set ${next.set}` };
   }
   const hold = step.type === 'work' && step.kind === 'hold';
   return {
+    pose: RUNGS.get(rung.id)?.pose ?? 'sit',
     title: rung.name,
-    sub: `Set ${step.set} of ${rung.sets}${hold ? `, goal ${rung.goal} s` : ''}`,
+    sub: `Set ${step.set} of ${rung.sets}`,
     side: step.side && sideName(rung, step.side),
-    unit: step.type === 'lead' ? 'Get into position' : hold ? 'seconds up' : 'reps to reach',
+    unit: step.type === 'lead' ? 'get into position' : hold ? `goal ${rung.goal} s` : rung.goal === 1 ? 'rep' : 'reps',
     cue: rung.cue,
-    after: step.type === 'work' && step.side === 'L' ? sideName(rung, 'R') : undefined,
+    main: step.type === 'lead' ? 'Start now' : hold ? "I'm down" : 'Done',
   };
 }
 
@@ -167,7 +188,8 @@ function Run({ boot }: { boot: ActiveRow }) {
   const isReps = step.type === 'work' && !hold;
   const left = remainingMs(st, now);
   const secLeft = left === null ? null : Math.ceil(left / 1000);
-  const up = Math.floor((upMs(st, now) ?? 0) / 1000);
+  const upSec = (upMs(st, now) ?? 0) / 1000;
+  const up = Math.floor(upSec);
   const reached = hold && up >= rung.goal;
 
   // Screen-reader announcements: step changes, the last ten seconds of longer steps, and a goal reached.
@@ -194,11 +216,7 @@ function Run({ boot }: { boot: ActiveRow }) {
     return () => window.removeEventListener('pointerdown', unlock);
   }, []);
 
-  const primary = useCallback(() => {
-    const s = stRef.current;
-    if (s.status === 'paused') send('resume');
-    else send(currentStep(s).type === 'work' ? 'done' : 'pause');
-  }, [send]);
+  const primary = useCallback(() => send(stRef.current.status === 'paused' ? 'resume' : 'done'), [send]);
 
   // Keyboard on desktop: Space = main button, ← back, → skip, P pause.
   useEffect(() => {
@@ -223,15 +241,13 @@ function Run({ boot }: { boot: ActiveRow }) {
   const sound = prefs?.sound ?? true;
   const count = secLeft ?? (hold ? up : rung.goal);
   const big = isReps || count < 60 ? String(count) : clock(count);
-  const unit = paused ? 'Paused' : reached ? 'Goal! Come down or keep going' : view.unit;
-  // A hold's bar has room past the goal, and a mark on it. Other steps run down from full.
-  const part = hold ? ((upMs(st, now) ?? 0) / 1000 / rung.goal) * GOAL_AT : left === null ? null : left / Math.max(1, st.stepMs);
+  // Reps have no ring. A hold fills it up to the goal, everything else runs it down.
+  const ring = hold ? Math.min(1, upSec / rung.goal) : left === null ? null : Math.min(1, left / Math.max(1, st.stepMs));
 
-  const onLadder = skillById(plan.skillId)?.rungs ?? [];
-  const sets = perSet(toSets(st));
-  const onSet = comingSet(st)?.set ?? 0;
+  const sets = toSets(st);
   const last = step.type === 'rest' ? st.results[lastSetIndex(st)] : null;
-  const doneSets = Math.floor(toSets(st).length / (rung.each ? 2 : 1));
+  const doneSets = Math.floor(sets.length / (rung.each ? 2 : 1));
+  const worthSaving = sets.length > 0 || up > 0;
   const loose = step.type === 'warm' || step.type === 'cool';
 
   function openEnd() {
@@ -248,113 +264,95 @@ function Run({ boot }: { boot: ActiveRow }) {
     go('skill', plan.skillId);
   }
 
+  const backButton = (
+    <button key="back" onClick={() => send('back')}>
+      Back
+    </button>
+  );
+  const pauseButton = (
+    <button key="pause" onClick={() => send('pause')}>
+      Pause
+    </button>
+  );
+  const onward =
+    step.type === 'rest' && !paused ? (
+      <button key="more" aria-label="Add 15 seconds" onClick={() => act((t) => ({ type: 'addTime', now: t, sec: 15 }))}>
+        +15 s
+      </button>
+    ) : loose && !paused ? (
+      <button key="all" onClick={() => send('skipAll')}>
+        Skip all
+      </button>
+    ) : (
+      <button key="skip" onClick={() => send('skip')}>
+        Skip
+      </button>
+    );
+
   return (
-    <>
-      <main className="player" data-paused={paused || undefined}>
-        <div className="player-ladder">
-          <Ladder rungs={onLadder.length} place={onLadder.findIndex((r) => r.id === rung.id)} lemur={loose ? 'ground' : 'climbing'} />
-        </div>
-        <div className="player-top">
-          <button className="ib" aria-label={sound ? 'Mute sounds' : 'Turn sounds on'} onClick={() => void setPrefs({ sound: !sound })}>
-            {sound ? Icon.soundOn : Icon.soundOff}
-          </button>
-          <button className="ib" aria-label="Stop practice" onClick={openEnd}>
-            {Icon.close}
-          </button>
-        </div>
-        <div className="now" data-long={view.title.length > 17 || undefined}>
-          <div className="now-head">
-            <h1 className="disp">{view.title}</h1>
-            <p className="now-set">{view.sub}</p>
-            {view.side && <p className="tape side">{view.side}</p>}
-          </div>
-          <div className="num" data-clock={big.length > 2 || undefined} data-side={view.side ? '' : undefined} aria-hidden="true">
-            {big}
-          </div>
-          {part !== null && (
-            <div className="bar" aria-hidden="true">
-              <i style={{ width: `${Math.min(100, part * 100)}%` }} />
-              {hold && <b style={{ left: `${GOAL_AT * 100}%` }} />}
-            </div>
-          )}
-          <div className="now-say">
-            {unit && <p className="unit">{unit}</p>}
-            {typeof last === 'number' && (
-              <div className="fixit">
-                <span>
-                  Last set
-                  <span className="soft">Fix it here</span>
-                </span>
-                <Pegs label="Last set" value={last} unit={rung.kind === 'hold' ? 's' : undefined} onStep={(d) => act((t) => ({ type: 'fix', now: t, value: last + d }))} />
-              </div>
-            )}
-            {!loose && (
-              <ol className="tally" aria-label="Sets">
-                {Array.from({ length: rung.sets }, (_, i) => (
-                  <li key={i} data-hit={(i < doneSets && sets[i] >= rung.goal) || undefined} aria-current={i + 1 === onSet ? 'step' : undefined}>
-                    {sets[i]}
-                  </li>
-                ))}
-              </ol>
-            )}
-            {view.cue && <p className="soft cue">{view.cue}</p>}
-            {view.after === null && <p className="next">Last one!</p>}
-            {view.after && (
-              <p className="next">
-                <span className="soft">Next</span> {nb(view.after)}
-              </p>
-            )}
-          </div>
-        </div>
-        <div className="sr-only" aria-live="polite" aria-atomic="true">
-          {announce}
-        </div>
-      </main>
-      <Mat
-        hot={paused || isReps}
-        top={[
-          <button key="back" onClick={() => send('back')}>
-            {Icon.prev} Back <kbd>←</kbd>
-          </button>,
-          paused || hold ? (
-            <span key="mid" />
-          ) : isReps ? (
-            <button key="mid" onClick={() => send('pause')}>
-              Pause
-            </button>
-          ) : loose ? (
-            <button key="mid" onClick={() => send('skipAll')}>
-              Skip all
-            </button>
-          ) : (
-            <button key="mid" aria-label="Add 15 seconds" onClick={() => act((t) => ({ type: 'addTime', now: t, sec: 15 }))}>
-              +15 s
-            </button>
-          ),
-          <button key="skip" onClick={() => send('skip')}>
-            Skip {Icon.next} <kbd>→</kbd>
-          </button>,
-        ]}
-      >
-        <button onClick={primary}>
-          {paused ? 'Resume' : hold ? "I'm down" : isReps ? 'Done' : 'Pause'} <kbd>Space</kbd>
+    <div className="app play" data-paused={paused || undefined}>
+      <header className="top ends">
+        <button className="ib" aria-label="Stop practice" onClick={openEnd}>
+          {Icon.close}
         </button>
-      </Mat>
-      {ending && (
-        <Sheet
-          title="Stop here?"
-          text={doneSets > 0 || sets.length > 0 || up > 0 ? `${doneSets} of ${rung.sets} sets done. Finishing lets you check and save.` : 'No sets done yet, so there is nothing to save.'}
-          onClose={closeEnd}
-          actions={[
-            ...(sets.length > 0 || up > 0 ? [{ label: 'Finish and review', tone: 'hot' as const, onClick: () => send('finish') }] : []),
-            { label: 'Throw it away', tone: 'dull', onClick: () => void discard() },
-            { label: 'Keep going', tone: 'cool', onClick: closeEnd },
-          ]}
-        />
-      )}
-    </>
+        <button className="ib" aria-label={sound ? 'Mute sounds' : 'Turn sounds on'} onClick={() => void setPrefs({ sound: !sound })}>
+          {sound ? Icon.soundOn : Icon.soundOff}
+        </button>
+      </header>
+      <div className="now">
+        <h1>{nb(view.title)}</h1>
+        <p>
+          {view.side && <b className="tape">{view.side}</b>} {view.sub}
+        </p>
+      </div>
+      <div className="dial" data-clock={big.length > 2 || undefined} aria-hidden="true">
+        <svg viewBox="0 0 300 300" fill="none">
+          <circle className="face" cx="150" cy="150" r="126" />
+          {ring !== null && (
+            <>
+              <circle className="track" cx="150" cy="150" r="136" />
+              <circle className={reached ? 'ring full' : 'ring'} cx="150" cy="150" r="136" pathLength={100} strokeDasharray={`${ring * 100} 200`} strokeLinecap={ring < 1 ? 'round' : 'butt'} transform="rotate(-90 150 150)" />
+            </>
+          )}
+        </svg>
+        <b>{big}</b>
+        <span>{paused ? 'paused' : reached ? 'goal reached!' : view.unit}</span>
+      </div>
+      <div className="under">
+        <Branch />
+        <Lemur pose={view.pose} />
+        {typeof last === 'number' ? (
+          <div className="fix">
+            <b>Last set</b>
+            <Stepper label="Last set" value={last} unit={rung.kind === 'hold' ? 's' : undefined} onStep={(d) => act((t) => ({ type: 'fix', now: t, value: last + d }))} />
+          </div>
+        ) : (
+          <p>{reached ? 'Come down when you like, or keep going.' : view.cue}</p>
+        )}
+      </div>
+      <Foot main={paused ? 'Resume' : view.main} onMain={primary} small={paused ? [backButton, onward] : [backButton, pauseButton, onward]} />
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {announce}
+      </div>
+      {ending &&
+        (worthSaving ? (
+          <Sheet
+            title="Stop here?"
+            text={`${doneSets} of ${rung.sets} sets done. You can still save it.`}
+            onClose={closeEnd}
+            away={{ label: 'Throw away', onClick: () => void discard() }}
+            small={[{ label: 'Keep going', onClick: closeEnd }]}
+            main={{ label: 'Save and stop', onClick: () => send('finish') }}
+          />
+        ) : (
+          <Sheet
+            title="Stop here?"
+            text="No sets done yet, so there is nothing to save."
+            onClose={closeEnd}
+            small={[{ label: 'Stop', onClick: () => void discard() }]}
+            main={{ label: 'Keep going', onClick: closeEnd }}
+          />
+        ))}
+    </div>
   );
 }
-
-/** How far along the bar the goal mark sits. */
-const GOAL_AT = 0.75;

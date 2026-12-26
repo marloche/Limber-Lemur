@@ -68,6 +68,16 @@ export const setPlace = (skillId: string, at: string, d: LemurDB = db) => patchS
 export const setGoal = (skillId: string, rungId: string, goal: Goal, d: LemurDB = db) =>
   patchSkill(skillId, (r) => ({ ...r, goals: { ...r.goals, [rungId]: goal } }), d);
 
+/** The skill on the moon: the last one I picked or practiced. */
+export async function getFocus(d: LemurDB = db): Promise<string | undefined> {
+  const value = (await d.settings.get('focus'))?.value;
+  return typeof value === 'string' ? value : undefined;
+}
+
+export async function setFocus(skillId: string, d: LemurDB = db): Promise<void> {
+  await d.settings.put({ key: 'focus', value: skillId });
+}
+
 export async function getPrefs(d: LemurDB = db): Promise<Prefs> {
   const row = await d.settings.get('prefs');
   return { ...DEFAULT_PREFS, ...((row?.value as Partial<Prefs> | undefined) ?? {}) };

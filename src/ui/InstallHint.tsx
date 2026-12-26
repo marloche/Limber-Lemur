@@ -19,17 +19,17 @@ export function InstallHint() {
   const [show, setShow] = useState(shouldShow);
   if (!show) return null;
   return (
-    <div className="tape install-hint">
-      <p>
-        <b>Put this on your Home Screen</b> so it works offline. Tap {Icon.share} Share, then Add to Home Screen.
-      </p>
+    <div className="board">
+      <p>Keep it on your phone: tap {Icon.share} Share, then Add to Home Screen.</p>
       <button
+        className="ib"
+        aria-label="Close"
         onClick={() => {
           localStorage.setItem(KEY, '1');
           setShow(false);
         }}
       >
-        Got it
+        {Icon.close}
       </button>
     </div>
   );

@@ -4,12 +4,12 @@ import { db, getSkills, newId, setPlace } from '../db/db';
 import { useLive } from '../db/useLive';
 import type { Plan } from '../engine/plan';
 import { activeMs, toSets, type SessionState } from '../engine/session';
-import { amount, goalText } from '../logic/format';
+import { amount, low, nb } from '../logic/format';
 import { placeId, placeOn, rungsOf, setsReached } from '../logic/ladder';
 import { go } from '../router';
 import type { Session } from '../types';
-import { Ladder, Mat, Page, Pegs, Rung, rungVars, Sheet } from '../ui/gym';
-import { Sitter, SkillFigure } from '../ui/Lemur';
+import { Icon } from '../ui/icons';
+import { Foot, Scene, Sheet, StepButton } from '../ui/parts';
 
 /** After the last step: check and fix the numbers, then save, and climb when every set reached the goal. */
 export function Done({ plan, st }: { plan: Plan; st: SessionState }) {
@@ -33,6 +33,7 @@ export function Done({ plan, st }: { plan: Plan; st: SessionState }) {
   const top = index === skill.rungs.length - 1;
   const unit = rung.kind === 'hold' ? 'seconds' : 'reps';
   const goal = amount(rung.kind, rung.goal);
+  const one = rung.sets === 1;
 
   function setActual(i: number, value: number) {
     const v = Number.isFinite(value) ? Math.min(9999, Math.max(0, Math.round(value))) : 0;
@@ -72,103 +73,82 @@ export function Done({ plan, st }: { plan: Plan; st: SessionState }) {
     go('skill', plan.skillId);
   }
 
+  const text = met
+    ? top
+      ? `That was the last step. ${skill.name} is yours.`
+      : `${one ? 'Your set' : `All ${rung.sets} sets`} reached ${goal}. Next up: ${low(next.name)}.`
+    : `${one ? `Reach ${goal}` : `${hits} of ${rung.sets} sets reached ${goal}. Get all ${rung.sets}`} and ${top ? 'the skill is yours' : 'the next step opens'}.`;
+
   return (
-    <>
-      <Page title="Practice done" foot="mat">
-        <div className="did">
-          <b>{rung.name}</b>
-          <p className="soft">
-            {skill.name}, goal {goalText(rung)}
-          </p>
+    <div className="app done">
+      <button className="ib corner" aria-label="Throw this practice away" onClick={() => setAsking(true)}>
+        {Icon.close}
+      </button>
+      <main className="scroll">
+        <Scene pose={!met ? 'sit' : top ? skill.rungs[index].pose : next.pose} leaves={met} />
+        <div className="say">
+          <div aria-live="polite">
+            <h1 className="h1">{met ? (top ? 'You have it!' : 'Goal met!') : 'Not yet'}</h1>
+            <p>{nb(text)}</p>
+          </div>
           <div className="sets">
-            {sets.map((s, i) =>
-              open === i ? (
+            {sets.map((s, i) => (
+              <button key={i} aria-label={`${setName(i)}: ${s.actual} ${unit}. Fix it`} aria-pressed={open === i} data-hit={s.actual >= rung.goal || undefined} onClick={() => setOpen(open === i ? null : i)}>
+                {s.side && <small>{s.side}</small>}
+                {s.actual}
+              </button>
+            ))}
+          </div>
+          {open === null ? (
+            <p className="soft">Tap a number to fix it.</p>
+          ) : (
+            <div className="stepper">
+              <StepButton label={`${setName(open)}: less`} onStep={() => setActual(open, sets[open].actual - 1)}>
+                −
+              </StepButton>
+              <label>
                 <input
-                  key={i}
                   type="number"
+                  style={{ width: `${Math.max(2, String(sets[open].actual).length) + 0.8}ch` }}
                   inputMode="numeric"
                   min={0}
-                  aria-label={`${setName(i)}, ${unit}`}
-                  value={s.actual}
+                  aria-label={`${setName(open)}, ${unit}`}
+                  value={sets[open].actual}
                   onFocus={(e) => e.target.select()}
-                  onChange={(e) => setActual(i, e.target.valueAsNumber)}
+                  onChange={(e) => setActual(open, e.target.valueAsNumber)}
                 />
-              ) : (
-                <button key={i} aria-label={`${setName(i)}: ${s.actual} ${unit}`} data-less={s.actual < rung.goal || undefined} onClick={() => setOpen(i)}>
-                  {s.side && <small>{s.side}</small>}
-                  {s.actual}
-                </button>
-              ),
-            )}
-            {open !== null && <Pegs bare label={setName(open)} value={sets[open].actual} onStep={(d) => setActual(open, sets[open].actual + d)} />}
-          </div>
-          <p className="soft tip">Tap a number that's wrong to fix it.</p>
+                {rung.kind === 'hold' && 's'}
+              </label>
+              <StepButton label={`${setName(open)}: more`} onStep={() => setActual(open, sets[open].actual + 1)}>
+                +
+              </StepButton>
+            </div>
+          )}
         </div>
-        <Rung />
-        <div aria-live="polite">
-          <h2 className="disp verdict">{met ? (top ? 'You have it!' : 'Goal met!') : 'Not yet'}</h2>
-          <p>
-            {!met
-              ? `${rung.sets === 1 ? `Reach ${goal}` : `${hits} of ${rung.sets} sets reached ${goal}. Get all ${rung.sets}`} and ${top ? 'the skill is yours' : 'the next rung opens'}.`
-              : top
-                ? `That was the top rung. ${skill.name} is yours.`
-                : `${rung.sets === 1 ? 'Your set' : `All ${rung.sets} sets`} reached ${goal}. The next rung is ready.`}
-          </p>
-        </div>
-        {!met ? (
-          <div className="done-sit">
-            <Sitter size={150} />
-            <Rung />
-          </div>
-        ) : top ? (
-          <div className="done-top">
-            <SkillFigure id={skill.id} size={170} />
-          </div>
-        ) : (
-          <div className="done-ladder">
-            <Ladder rungs={3} place={1} lemur="climbing">
-              <p className="label" style={rungVars(1)}>
-                <b>{next.name}</b>
-                <span>{goalText(next)}</span>
-              </p>
-              <p className="label" style={rungVars(0)}>
-                <b>{rung.name}</b>
-                <span className="soft">climbed</span>
-              </p>
-            </Ladder>
-          </div>
-        )}
-      </Page>
-      <Mat
-        hot
-        top={[
-          <button key="no" onClick={() => setAsking(true)}>
-            Discard
-          </button>,
-          ...(met && !top
+      </main>
+      <Foot
+        main={!met || top ? 'Save' : next.name.length > 16 ? 'Climb to the next step' : `Climb to ${nb(low(next.name))}`}
+        onMain={() => void save(met)}
+        disabled={saving}
+        small={
+          met && !top
             ? [
                 <button key="stay" disabled={saving} onClick={() => void save(false)}>
-                  Save, stay here
+                  Save, but stay on this step
                 </button>,
               ]
-            : []),
-        ]}
-      >
-        <button disabled={saving} onClick={() => void save(met)}>
-          {met && !top ? 'Climb' : 'Save'}
-        </button>
-      </Mat>
+            : []
+        }
+      />
       {asking && (
         <Sheet
-          title="Discard practice?"
-          text="It won't be logged."
+          title="Throw it away?"
+          text={sets.length === 1 ? 'This set will not be in your log.' : `These ${rung.each ? 'numbers' : `${sets.length} sets`} will not be in your log.`}
           onClose={() => setAsking(false)}
-          actions={[
-            { label: 'Discard it', tone: 'hot', onClick: () => void discard() },
-            { label: 'Keep it', tone: 'cool', onClick: () => setAsking(false) },
-          ]}
+          small={[{ label: 'Throw away', onClick: () => void discard() }]}
+          main={{ label: 'Keep it', onClick: () => setAsking(false) }}
         />
       )}
-    </>
+    </div>
   );
 }

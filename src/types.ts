@@ -47,15 +47,12 @@ export interface SkillRow {
   goals: Record<string, Goal>;
 }
 
-export type Theme = 'system' | 'light' | 'dark';
-
 export interface Prefs {
   restSec: number;
   warmUp: boolean;
   stretch: boolean;
   sound: boolean;
   vibration: boolean;
-  theme: Theme;
 }
 
-export const DEFAULT_PREFS: Prefs = { restSec: 90, warmUp: true, stretch: true, sound: true, vibration: true, theme: 'dark' };
+export const DEFAULT_PREFS: Prefs = { restSec: 90, warmUp: true, stretch: true, sound: true, vibration: true };

@@ -3,7 +3,7 @@ import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
 import { TOP, type Session } from '../types';
 import { exportBackup, importBackup, parseBackup } from './backup';
-import { getPrefs, getSkills, LemurDB, setGoal, setPlace, setPrefs } from './db';
+import { getFocus, getPrefs, getSkills, LemurDB, setFocus, setGoal, setPlace, setPrefs } from './db';
 
 const name = () => `test-${Math.random()}`;
 const fresh = () => new LemurDB(name());
@@ -34,7 +34,7 @@ describe('updating from the routines version', () => {
     await oldDb(n);
     const d = new LemurDB(n);
     expect(await d.sessions.toArray()).toEqual([workout]);
-    expect(await getPrefs(d)).toMatchObject({ theme: 'light', sound: false, restSec: 90, warmUp: true });
+    expect(await getPrefs(d)).toMatchObject({ sound: false, restSec: 90, warmUp: true });
     expect((await getSkills(d)).size).toBe(0);
     d.close();
   });
@@ -72,7 +72,15 @@ describe('updating from the routines version', () => {
   });
 });
 
-describe('my ladders', () => {
+describe('my steps', () => {
+  it('remembers the skill I was on', async () => {
+    const d = fresh();
+    expect(await getFocus(d)).toBeUndefined();
+    await setFocus('dip', d);
+    expect(await getFocus(d)).toBe('dip');
+    d.close();
+  });
+
   it('remembers a place and a goal without losing either', async () => {
     const d = fresh();
     await setGoal('dip', 'support-hold', { sets: 4, goal: 25 }, d);
@@ -91,7 +99,7 @@ describe('backup', () => {
     await setPlace('pistol', 'negative-pistol', a);
     await setPlace('dip', TOP, a);
     await setGoal('pistol', 'negative-pistol', { sets: 5, goal: 2 }, a);
-    await setPrefs({ theme: 'light', restSec: 120, stretch: false }, a);
+    await setPrefs({ restSec: 120, stretch: false }, a);
 
     const b = fresh();
     await b.sessions.add({ ...practice, id: 'gone' });
@@ -105,15 +113,15 @@ describe('backup', () => {
     b.close();
   });
 
-  it('restores a file from the routines version, and keeps my ladders', async () => {
-    const file = JSON.stringify({ app: 'limber-lemur', version: 1, exportedAt: '2026-12-25T00:00:00Z', seedVersion: 1, prefs: { theme: 'system', defaultRestSec: 45 }, exercises: [{ id: 'x' }], routines: [], sessions: [workout] });
+  it('restores a file from the routines version, and keeps my steps', async () => {
+    const file = JSON.stringify({ app: 'limber-lemur', version: 1, exportedAt: '2026-12-25T00:00:00Z', seedVersion: 1, prefs: { theme: 'system', sound: false, defaultRestSec: 45 }, exercises: [{ id: 'x' }], routines: [], sessions: [workout] });
     const d = fresh();
     await setPlace('dip', 'dip', d);
     await d.sessions.add(practice);
     await importBackup(parseBackup(file)!, d);
     expect(await d.sessions.toArray()).toEqual([workout]);
     expect((await getSkills(d)).get('dip')!.at).toBe('dip');
-    expect(await getPrefs(d)).toMatchObject({ theme: 'system', restSec: 90 });
+    expect(await getPrefs(d)).toMatchObject({ sound: false, restSec: 90 });
     d.close();
   });
 

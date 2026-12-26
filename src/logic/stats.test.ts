@@ -23,11 +23,14 @@ describe('bests', () => {
   const did = (startedAt: number, exerciseId: string, kind: 'reps' | 'hold', ...actual: number[]) =>
     ({ startedAt, entries: [{ exerciseId, name: 'Old name', kind, sets: actual.map((a) => ({ target: 8, actual: a })) }] }) as unknown as Session;
 
-  it('takes the best set of each rung, newest first, old workouts included', () => {
+  it('takes the best set of each step and its day, newest first, old workouts included', () => {
     expect(bests([did(1, 'pull-up', 'reps', 9), did(3, 'dead-hang', 'hold', 30, 41), did(2, 'pull-up', 'reps', 7)])).toEqual([
-      { id: 'dead-hang', name: 'Dead hang', kind: 'hold', value: 41 },
-      { id: 'pull-up', name: 'Pull-up', kind: 'reps', value: 9 },
+      { id: 'dead-hang', name: 'Dead hang', kind: 'hold', value: 41, on: 3 },
+      { id: 'pull-up', name: 'Pull-up', kind: 'reps', value: 9, on: 1 },
     ]);
+  });
+  it('keeps the first day a best was reached', () => {
+    expect(bests([did(5, 'pull-up', 'reps', 9), did(2, 'pull-up', 'reps', 9), did(8, 'pull-up', 'reps', 4)])[0]).toMatchObject({ value: 9, on: 2 });
   });
   it('leaves out skipped sets, things that are not on a ladder, and a changed kind', () => {
     expect(bests([did(1, 'pull-up', 'reps', 0, 0), did(1, 'childs-pose', 'hold', 60), did(1, 'push-up', 'hold', 60)])).toEqual([]);

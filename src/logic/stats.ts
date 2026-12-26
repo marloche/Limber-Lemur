@@ -34,23 +34,26 @@ export interface Best {
   name: string;
   kind: Kind;
   value: number;
+  /** When it was set. */
+  on: number;
 }
 
 /** The best single set per rung, most recently practiced first. Old workouts count where the movement is on a ladder. */
 export function bests(sessions: Session[]): Best[] {
-  const map = new Map<string, { value: number; at: number }>();
+  const map = new Map<string, { value: number; on: number; at: number }>();
   for (const s of sessions) {
     for (const e of s.entries) {
       const top = Math.max(0, ...e.sets.map((x) => x.actual));
       if (top === 0 || RUNGS.get(e.exerciseId)?.kind !== e.kind) continue;
       const cur = map.get(e.exerciseId);
-      map.set(e.exerciseId, { value: Math.max(top, cur?.value ?? 0), at: Math.max(s.startedAt, cur?.at ?? 0) });
+      const best = !cur || top > cur.value || (top === cur.value && s.startedAt < cur.on) ? { value: top, on: s.startedAt } : cur;
+      map.set(e.exerciseId, { value: best.value, on: best.on, at: Math.max(s.startedAt, cur?.at ?? 0) });
     }
   }
   return [...map]
     .sort(([, a], [, b]) => b.at - a.at)
-    .map(([id, { value }]) => {
+    .map(([id, { value, on }]) => {
       const { name, kind } = RUNGS.get(id)!;
-      return { id, name, kind, value };
+      return { id, name, kind, value, on };
     });
 }

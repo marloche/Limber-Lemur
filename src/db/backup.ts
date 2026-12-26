@@ -51,7 +51,6 @@ function cleanPrefs(v: unknown): Partial<Prefs> {
     const on = v[k];
     if (typeof on === 'boolean') out[k] = on;
   }
-  if (v.theme === 'system' || v.theme === 'light' || v.theme === 'dark') out.theme = v.theme;
   return out;
 }
 

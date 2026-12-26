@@ -11,9 +11,9 @@ const BASE = process.env.BASE_PATH ?? '/Limber-Lemur/';
 const SLUG = 'limber-lemur';
 
 // One stamp per build, shown in Settings so I can tell which version is running.
-const BUILD = new Date().toISOString().slice(0, 16).replace('T', ' ');
+const BUILD = new Date().toISOString();
 
-const DARK = '#0e0b09';
+const NIGHT = '#113039';
 
 export default defineConfig({
   base: BASE,
@@ -22,19 +22,19 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt', // a new version waits for my tap, so it never reloads mid-workout
-      injectRegister: false, // registered from src/ui/UpdateToast.tsx
+      injectRegister: false, // registered from src/ui/useUpdateNotice.tsx
       includeAssets: ['icons/icon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
         id: BASE,
         name: 'Limber-Lemur',
         short_name: 'Limber',
-        description: 'Calisthenics skills, one rung at a time, with guided practice.',
+        description: 'Calisthenics skills, one step at a time, with guided practice.',
         start_url: BASE,
         scope: BASE,
         display: 'standalone',
         orientation: 'portrait',
-        background_color: DARK,
-        theme_color: DARK,
+        background_color: NIGHT,
+        theme_color: NIGHT,
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

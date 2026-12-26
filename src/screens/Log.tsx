@@ -1,59 +1,92 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { RUNGS, skillById } from '../content/skills';
 import { db, getSkills } from '../db/db';
 import { useLive } from '../db/useLive';
-import { amount, clock, dayOf, monthName, nb, plural, time } from '../logic/format';
+import { amount, clock, day, dayOf, low, monthName, nb, plural, time } from '../logic/format';
 import { perSet, rungsClimbed } from '../logic/ladder';
 import { bests, perWeek } from '../logic/stats';
 import { go } from '../router';
 import { TOP, type Session, type SessionEntry } from '../types';
-import { Empty, Page, Rung, Sheet } from '../ui/gym';
-import { Icon } from '../ui/icons';
+import { Foot, Scene, Sheet, Thumb, Top } from '../ui/parts';
+import type { PoseId } from '../ui/poses';
+import { TabBar } from '../ui/TabBar';
 
-/** Practices per week as stacks of mats: one mat per practice. */
-function WeekStacks({ weeks }: { weeks: { start: number; count: number }[] }) {
-  const W = 196;
-  const FLOOR = 74;
-  const col = W / weeks.length;
-  const max = Math.max(...weeks.map((w) => w.count));
-  const mat = Math.min(12, 58 / Math.max(1, max));
+/** Practices per week. This week is amber. */
+function WeekBars({ weeks }: { weeks: { start: number; count: number }[] }) {
   const last = weeks.length - 1;
-  const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const counts = weeks.map((w) => w.count);
+  const max = Math.max(...counts);
+  const tallest = counts.lastIndexOf(max);
+  const unit = Math.min(14, 56 / Math.max(1, max));
   const label = (i: number) => (i === last ? 'this week' : `week of ${day(weeks[i].start)}`);
-  const tallest = weeks.map((w) => w.count).lastIndexOf(max);
   return (
-    <svg className="weeks" viewBox={`0 0 ${W} 96`} role="img" aria-label={`Practices per week: ${weeks.map((w, i) => `${label(i)} ${w.count}`).join(', ')}`}>
+    <svg className="weeks" viewBox="0 0 190 104" role="img" aria-label={`Practices per week: ${weeks.map((w, i) => `${label(i)} ${w.count}`).join(', ')}`}>
       {weeks.map((w, i) => (
         <g key={w.start}>
           <title>{`${label(i)}: ${w.count}`}</title>
-          <rect x={i * col} width={col} height={FLOOR} fill="transparent" />
-          {Array.from({ length: w.count }, (_, k) => (
-            <rect key={k} x={i * col + 2} y={FLOOR - (k + 1) * mat} width={col - 4} height={Math.max(1, mat - 2)} rx={Math.min(2, mat / 4)} style={{ fill: 'var(--mat-top)' }} />
-          ))}
+          <rect x={i * 24 - 2} width="24" height="80" fill="transparent" />
+          {w.count > 0 && <rect className={i === last ? 'bar this' : 'bar'} x={i * 24 + 1} y={80 - w.count * unit} width="18" height={w.count * unit} rx={Math.min(4, (w.count * unit) / 2)} />}
           {w.count > 0 && (i === last || i === tallest) && (
-            <text x={(i + 0.5) * col} y={FLOOR - w.count * mat - 4} textAnchor="middle" className="weeks-n">
+            <text className="n" x={i * 24 + 10} y={75 - w.count * unit} textAnchor="middle">
               {w.count}
             </text>
           )}
         </g>
       ))}
-      <path d={`M0 ${FLOOR + 1}H${W}`} style={{ stroke: 'var(--soft)' }} strokeWidth="1.5" />
-      <text y="92">{day(weeks[0].start)}</text>
-      <text x={W} y="92" textAnchor="end">
+      <path d="M0 81H190" />
+      <text x="0" y="101">
+        {day(weeks[0].start)}
+      </text>
+      <text x="190" y="101" textAnchor="end">
         this week
       </text>
     </svg>
   );
 }
 
-const setsText = (e: SessionEntry) => `${e.sets.map((x) => `${x.side ? `${x.side} ` : ''}${x.actual}`).join(', ')}${e.kind === 'hold' ? ' s' : ''}`;
+const s = (e: SessionEntry) => (e.kind === 'hold' ? ' s' : '');
+const titleOf = (x: Session) => skillById(x.skillId)?.name ?? x.routineName ?? x.entries[0]?.name ?? 'Practice';
+const poseOf = (x: Session): PoseId => (x.skillId ? (RUNGS.get(x.entries[0]?.exerciseId)?.pose ?? skillById(x.skillId)?.rungs.at(-1)?.pose) : undefined) ?? 'sit';
 
-const titleOf = (s: Session) => skillById(s.skillId)?.name ?? s.routineName ?? s.entries[0]?.name ?? 'Practice';
+function climbText(x: Session): string {
+  if (x.climbedTo === TOP) return 'Every step climbed';
+  const to = RUNGS.get(x.climbedTo!);
+  return to ? `Climbed to ${nb(low(to.name))}` : 'Climbed a step';
+}
 
-/** Rows shown before "See all". */
+/** What's behind a row: the goal, both sides, and when it was. */
+function Details({ session: x }: { session: Session }) {
+  const took = Math.max(1, Math.round(x.durationSec / 60));
+  const when = `Took ${plural(took, 'minute')}, at ${time(x.startedAt)}.`;
+  const one = x.skillId ? x.entries[0] : undefined;
+  if (!one) {
+    return (
+      <>
+        <ul>
+          {x.entries.map((e, i) => (
+            <li key={i}>
+              {nb(e.name)}: {perSet(e.sets).join(', ')}
+              {s(e)}
+            </li>
+          ))}
+        </ul>
+        <p>{when}</p>
+      </>
+    );
+  }
+  const side = (which: 'L' | 'R') => one.sets.filter((n) => n.side === which).map((n) => n.actual).join(', ');
+  return (
+    <p>
+      Goal {amount(one.kind, one.sets[0]?.target ?? 0)}. {one.sets.some((n) => n.side) && `Left ${side('L') || 0}${s(one)}, right ${side('R') || 0}${s(one)}. `}
+      {when}
+    </p>
+  );
+}
+
+/** Rows shown before "Show all". */
 const FEW = 10;
 
-export function Log() {
+export function Log({ notice }: { notice: ReactNode }) {
   const data = useLive(async () => {
     const [sessions, skills] = await Promise.all([db.sessions.orderBy('startedAt').reverse().toArray(), getSkills()]);
     return { sessions, climbed: rungsClimbed(skills) };
@@ -66,114 +99,106 @@ export function Log() {
   const { sessions, climbed } = data;
   if (sessions.length === 0) {
     return (
-      <Page title="Log" foot="tabs">
-        <Empty title="Nothing here yet" text="Practice a skill and save it. Your climbs and bests start here.">
-          <button className="plank" onClick={() => go('/')}>
-            Choose a skill
-          </button>
-        </Empty>
-      </Page>
+      <div className="app">
+        <Top title="Log" />
+        <main className="scroll">
+          {notice}
+          <Scene pose="sit" leaves={false} />
+          <div className="say">
+            <h2 className="h1">Nothing here yet</h2>
+            <p>Finish a practice and it shows up here.</p>
+          </div>
+        </main>
+        <Foot main="Choose a skill" onMain={() => go('all')} />
+        <TabBar current="log" />
+      </div>
     );
   }
 
   const now = Date.now();
   const top = bests(sessions);
   return (
-    <Page title="Log" foot="tabs">
-      <div className="fact">
-        <div>
-          <b>{climbed}</b>
-          <span>rung{climbed === 1 ? '' : 's'} climbed</span>
-        </div>
-        <div className="weeks-box">
-          <span>practices a week</span>
-          <WeekStacks weeks={perWeek(sessions, now)} />
-        </div>
-      </div>
-      <Rung />
-      <div className="grp">
-        <h2 className="disp">History</h2>
-        <span className="soft">{monthName(sessions[0].startedAt, now)}</span>
-      </div>
-      <ul>
-        {sessions.slice(0, all ? undefined : FEW).map((s, i) => {
-          const isOpen = open === s.id;
-          const month = monthName(s.startedAt, now);
-          const one = s.skillId ? s.entries[0] : undefined;
-          return (
-            <li key={s.id}>
-              {i > 0 && month !== monthName(sessions[i - 1].startedAt, now) && <h3 className="soft month">{month}</h3>}
-              <button className="li" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : s.id)}>
-                <span>
-                  <b>{titleOf(s)}</b>
-                  <small>
-                    {one ? nb(one.name) : plural(s.entries.length, 'exercise')}, <span className="day">{dayOf(s.startedAt)}</span>
-                  </small>
-                  {s.climbedTo && (
-                    <small className="climbed">
-                      <i />
-                      {s.climbedTo === TOP ? 'Top rung climbed' : `To ${nb(RUNGS.get(s.climbedTo)?.name ?? 'the next rung')}`}
-                    </small>
-                  )}
-                </span>
-                <span className="v">{one ? `${perSet(one.sets).join(', ')}${one.kind === 'hold' ? ' s' : ''}` : clock(s.durationSec)}</span>
-                {isOpen ? Icon.up : Icon.down}
-              </button>
-              {isOpen && (
-                <div className="log-open">
-                  <dl>
-                    {s.entries.map((e, j) => (
-                      <div key={`${e.exerciseId}-${j}`}>
-                        <dt className="soft">{e.name}</dt>
-                        <dd>{setsText(e)}</dd>
-                      </div>
-                    ))}
-                    <div>
-                      <dt className="soft">At {time(s.startedAt)}</dt>
-                      <dd>took {clock(s.durationSec)}</dd>
-                    </div>
-                  </dl>
-                  <button className="txt" onClick={() => setDeleting(s)}>
-                    Delete this one
-                  </button>
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {sessions.length > FEW && (
-        <button className="txt" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? 'See fewer' : `See all ${sessions.length}`}
-        </button>
-      )}
-      {top.length > 0 && (
-        <>
-          <Rung />
-          <div className="grp">
-            <h2 className="disp">Bests</h2>
+    <div className="app">
+      <Top title="Log" />
+      <main className="scroll">
+        <div className="col pad">
+          {notice}
+          <div className="facts">
+            <p>
+              <b>{climbed}</b>
+              {climbed === 1 ? 'step climbed' : 'steps climbed'}
+            </p>
+            <div>
+              <p className="soft">practices a week</p>
+              <WeekBars weeks={perWeek(sessions, now)} />
+            </div>
           </div>
+          <h2 className="sr-only">Practices</h2>
           <ul>
-            {top.map((b) => (
-              <li key={b.id} className="li">
-                <b>{b.name}</b>
-                <span className="v">{amount(b.kind, b.value)}</span>
-              </li>
-            ))}
+            {sessions.slice(0, all ? undefined : FEW).map((x, i) => {
+              const isOpen = open === x.id;
+              const month = monthName(x.startedAt, now);
+              const one = x.skillId ? x.entries[0] : undefined;
+              return (
+                <li key={x.id}>
+                  {month !== monthName(i > 0 ? sessions[i - 1].startedAt : now, now) && <h3 className="soft month">{month}</h3>}
+                  <button className="item" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : x.id)}>
+                    <Thumb pose={poseOf(x)} />
+                    <span>
+                      <b>{nb(titleOf(x))}</b>
+                      <small>
+                        {one ? nb(one.name) : plural(x.entries.length, 'exercise')}, <span className="nw">{dayOf(x.startedAt)}</span>
+                      </small>
+                      {x.climbedTo && <small className="up">{climbText(x)}</small>}
+                    </span>
+                    <span className="v">{one ? `${perSet(one.sets).join(', ')}${s(one)}` : clock(x.durationSec)}</span>
+                  </button>
+                  {isOpen && (
+                    <div className="opened">
+                      <Details session={x} />
+                      <button className="wide" onClick={() => setDeleting(x)}>
+                        Delete
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
-        </>
-      )}
+          {sessions.length > FEW && (
+            <button className="wide" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? 'Show fewer' : `Show all ${sessions.length}`}
+            </button>
+          )}
+          {top.length > 0 && (
+            <>
+              <h2>Bests</h2>
+              <ul>
+                {top.map((b) => (
+                  <li key={b.id} className="item">
+                    <Thumb pose={RUNGS.get(b.id)!.pose} />
+                    <span>
+                      <b>{nb(b.name)}</b>
+                      <small>{day(b.on)}</small>
+                    </span>
+                    <span className="v">{amount(b.kind, b.value)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      </main>
+      <TabBar current="log" />
       {deleting && (
         <Sheet
           title="Delete it?"
-          text={`${titleOf(deleting)}, ${dayOf(deleting.startedAt)}, ${time(deleting.startedAt)}. It leaves your weeks and bests too, for good. Your ladders stay as they are.`}
+          text={`${titleOf(deleting)}, ${dayOf(deleting.startedAt)}, ${time(deleting.startedAt)}. It leaves your weeks and bests too, for good. The steps you climbed stay.`}
           onClose={() => setDeleting(null)}
-          actions={[
-            { label: 'Delete it', tone: 'hot', onClick: () => void db.sessions.delete(deleting.id).then(() => setDeleting(null)) },
-            { label: 'Keep it', tone: 'cool', onClick: () => setDeleting(null) },
-          ]}
+          small={[{ label: 'Delete', onClick: () => void db.sessions.delete(deleting.id).then(() => setDeleting(null)) }]}
+          main={{ label: 'Keep it', onClick: () => setDeleting(null) }}
         />
       )}
-    </Page>
+    </div>
   );
 }
