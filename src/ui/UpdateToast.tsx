@@ -4,6 +4,19 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 const HOUR = 60 * 60 * 1000;
 
 /**
+ * Reloads once the new version has taken over. The library only does this for pages the service worker
+ * already controls, so on a first visit its Reload button would do nothing.
+ */
+async function reloadWhenReady(activate: () => Promise<void>) {
+  const next = (await navigator.serviceWorker.getRegistration())?.waiting;
+  if (!next) return location.reload();
+  next.addEventListener('statechange', () => {
+    if (next.state === 'activated') location.reload();
+  });
+  await activate();
+}
+
+/**
  * Registers the service worker and shows "New version ready" when a deploy lands.
  * Reload swaps to the new version; IndexedDB (ladders, log, a practice in progress) is untouched.
  * `hidden` keeps it off screens with unsaved work: a practice or a ladder.
@@ -36,7 +49,7 @@ export function UpdateToast({ hidden }: { hidden: boolean }) {
     return (
       <div className="tape toast" role="status">
         <span>New version ready.</span>
-        <button onClick={() => void updateServiceWorker(true)}>
+        <button onClick={() => void reloadWhenReady(() => updateServiceWorker(true))}>
           Reload
         </button>
         <button onClick={() => setNeedRefresh(false)}>
